@@ -21,6 +21,10 @@ export function buildApp(service: UploadService) {
     throwFileSizeLimit: true,
   });
 
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('X-Request-ID', request.id);
+  });
+
   app.get('/health', async () => ({ status: 'ok' }));
   app.post('/v1/uploads', async (request, reply) => {
     if (!request.isMultipart()) {
@@ -84,7 +88,7 @@ export function buildApp(service: UploadService) {
       throw new ApiError(400, 'NO_FILES', 'At least one file is required.');
     }
 
-    return reply.code(201).send(await service.create(files));
+    return reply.code(201).send(await service.create(files, request.log));
   });
 
   app.get<{ Params: { uploadId: string } }>(
@@ -96,12 +100,35 @@ export function buildApp(service: UploadService) {
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
+      if (error.statusCode === 413) {
+        request.log.warn(
+          {
+            event: 'upload_rejected',
+            errorCode: error.code,
+            limitBytes:
+              error.code === 'FILE_TOO_LARGE'
+                ? MAX_FILE_BYTES
+                : MAX_TOTAL_BYTES,
+          },
+          'Upload rejected due to size limit',
+        );
+      }
+
       return reply
         .code(error.statusCode)
         .send({ error: { code: error.code, message: error.message } });
     }
 
     if (error instanceof app.multipartErrors.RequestFileTooLargeError) {
+      request.log.warn(
+        {
+          event: 'upload_rejected',
+          errorCode: 'FILE_TOO_LARGE',
+          limitBytes: MAX_FILE_BYTES,
+        },
+        'Upload rejected due to file size limit',
+      );
+
       return reply.code(413).send({
         error: {
           code: 'FILE_TOO_LARGE',
