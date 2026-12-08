@@ -75,7 +75,7 @@ describe('file upload API', () => {
     await app.close();
   });
 
-  it('rejects invalid UTF-8 without storing files', async () => {
+  it('rejects invalid image content without storing files', async () => {
     const { app, objects } = setup();
     const response = await app.inject({
       method: 'POST',
@@ -99,4 +99,86 @@ describe('file upload API', () => {
     expect(response.statusCode).toBe(404);
     await app.close();
   });
+
+  it('rejects multipart uploads without files', async () => {
+    const { app, uploads } = setup();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...multipart([]),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('NO_FILES');
+    expect(uploads.size).toBe(0);
+    await app.close();
+  });
+
+  it('rejects more than ten files', async () => {
+    const { app, uploads } = setup();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...multipart(Array.from({ length: 11 }, (_, i) => ({
+        name: `file-${i}.txt`,
+        data: 'hello',
+      }))),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('TOO_MANY_FILES');
+    expect(uploads.size).toBe(0);
+    await app.close();
+  });
+
+  it('rejects a file larger than 5 MB', async () => {
+    const { app, uploads } = setup();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...multipart([{ name: 'big.txt', data: 'x'.repeat(5 * 1024 * 1024 + 1) }]),
+    });
+    expect(response.statusCode).toBe(413);
+    expect(response.json().error.code).toBe('FILE_TOO_LARGE');
+    expect(uploads.size).toBe(0);
+    await app.close();
+  });
+
+  it('rejects unsupported file extensions', async () => {
+    const { app, objects } = setup();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...multipart([{ name: 'program.exe', data: 'hello' }]),
+    });
+    expect(response.statusCode).toBe(415);
+    expect(response.json().error.code).toBe('UNSUPPORTED_FILE_TYPE');
+    expect(objects.size).toBe(0);
+    await app.close();
+  });
+
+  it('returns 503 without leaking storage failures', async () => {
+    const { objects, uploads } = setup();
+    // Simulate an unavailable repository by constructing a separate service.
+    const store: UploadStore = {
+      async put(name, data) { objects.set(name, data); },
+      async remove(name) { objects.delete(name); },
+      async sign() { throw new Error('secret cloud details'); },
+    };
+    const repository: UploadRepository = {
+      async create() { throw new Error('secret cloud details'); },
+      async get() { return null; },
+    };
+    const failingApp = buildApp(new UploadService(store, repository));
+    const response = await failingApp.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...multipart([{ name: 'hello.txt', data: 'hello' }]),
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(response.body).not.toContain('secret cloud details');
+    expect(objects.size).toBe(0);
+    expect(uploads.size).toBe(0);
+    await failingApp.close();
+  });
+
 });
