@@ -24,14 +24,19 @@ export async function validateFile(
 ): Promise<UploadFile> {
   const extension = /\.[^.]+$/.exec(name)?.[0]?.toLowerCase() ?? '';
   const contentType = extensions[extension];
-  if (!contentType)
+
+  if (!contentType) {
     throw new ApiError(
       415,
       'UNSUPPORTED_FILE_TYPE',
       `File '${name}' is not an allowed type.`,
     );
-  if (data.length === 0)
+  }
+
+  if (data.length === 0) {
     throw new ApiError(415, 'INVALID_FILE_CONTENT', `File '${name}' is empty.`);
+  }
+
   if (contentType.startsWith('text/')) {
     try {
       new TextDecoder('utf-8', { fatal: true }).decode(data);
@@ -42,12 +47,14 @@ export async function validateFile(
         `File '${name}' is not valid UTF-8 text.`,
       );
     }
-    if (data.includes(0))
+
+    if (data.includes(0)) {
       throw new ApiError(
         415,
         'INVALID_FILE_CONTENT',
         `File '${name}' contains binary content.`,
       );
+    }
   } else {
     try {
       const image = sharp(data, {
@@ -56,8 +63,11 @@ export async function validateFile(
         failOn: 'error',
       });
       const metadata = await image.metadata();
-      if (metadata.format !== imageFormats[contentType])
+
+      if (metadata.format !== imageFormats[contentType]) {
         throw new Error('Format mismatch');
+      }
+
       // Force full decoding; metadata-only inspection does not detect all corrupt images.
       await image.stats();
     } catch {
@@ -68,5 +78,6 @@ export async function validateFile(
       );
     }
   }
+
   return { name, contentType, data };
 }

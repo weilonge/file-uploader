@@ -23,47 +23,67 @@ export function buildApp(service: UploadService) {
 
   app.get('/health', async () => ({ status: 'ok' }));
   app.post('/v1/uploads', async (request, reply) => {
-    if (!request.isMultipart())
+    if (!request.isMultipart()) {
       throw new ApiError(
         400,
         'INVALID_MULTIPART',
         'Expected multipart/form-data.',
       );
+    }
+
     const files = [];
     let totalBytes = 0;
     let count = 0;
+
     for await (const part of request.parts()) {
-      if (part.type !== 'file') continue;
+      if (part.type !== 'file') {
+        continue;
+      }
+
       // Always consume file streams, including ignored file fields.
       if (part.fieldname !== 'files') {
         part.file.resume();
         continue;
       }
+
       count++;
-      if (count > MAX_FILES)
+
+      if (count > MAX_FILES) {
         throw new ApiError(
           400,
           'TOO_MANY_FILES',
           'Maximum 10 files per upload.',
         );
+      }
+
       const chunks: Buffer[] = [];
+
       for await (const chunk of part.file) {
         const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         totalBytes += bytes.length;
-        if (totalBytes > MAX_TOTAL_BYTES)
+
+        if (totalBytes > MAX_TOTAL_BYTES) {
           throw new ApiError(
             413,
             'REQUEST_TOO_LARGE',
             'Maximum total file size is 25 MB.',
           );
+        }
+
         chunks.push(bytes);
       }
-      if (part.file.truncated)
+
+      if (part.file.truncated) {
         throw new ApiError(413, 'FILE_TOO_LARGE', 'Maximum file size is 5 MB.');
+      }
+
       files.push(await validateFile(part.filename, Buffer.concat(chunks)));
     }
-    if (files.length === 0)
+
+    if (files.length === 0) {
       throw new ApiError(400, 'NO_FILES', 'At least one file is required.');
+    }
+
     return reply.code(201).send(await service.create(files));
   });
 
@@ -80,6 +100,7 @@ export function buildApp(service: UploadService) {
         .code(error.statusCode)
         .send({ error: { code: error.code, message: error.message } });
     }
+
     if (error instanceof app.multipartErrors.RequestFileTooLargeError) {
       return reply.code(413).send({
         error: {
@@ -88,6 +109,7 @@ export function buildApp(service: UploadService) {
         },
       });
     }
+
     if (error instanceof app.multipartErrors.FilesLimitError) {
       return reply.code(400).send({
         error: {
@@ -96,6 +118,7 @@ export function buildApp(service: UploadService) {
         },
       });
     }
+
     if (
       error instanceof app.multipartErrors.FieldsLimitError ||
       error instanceof app.multipartErrors.PartsLimitError ||
@@ -108,7 +131,9 @@ export function buildApp(service: UploadService) {
         },
       });
     }
+
     request.log.error({ err: error }, 'Request failed');
+
     return reply.code(503).send({
       error: {
         code: 'SERVICE_UNAVAILABLE',
@@ -116,5 +141,6 @@ export function buildApp(service: UploadService) {
       },
     });
   });
+
   return app;
 }
