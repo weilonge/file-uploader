@@ -1,3 +1,4 @@
+import type { FastifyBaseLogger } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import {
   ApiError,
@@ -13,7 +14,7 @@ export class UploadService {
     private readonly repository: UploadRepository,
   ) {}
 
-  async create(files: UploadFile[]) {
+  async create(files: UploadFile[], logger?: FastifyBaseLogger) {
     const uploadId = randomUUID();
     const createdAt = new Date().toISOString();
     const records = files.map((file) => {
@@ -40,9 +41,24 @@ export class UploadService {
       // Firestore document is the completion marker: GET only sees committed uploads.
       await this.repository.create(upload);
     } catch (error) {
-      await Promise.allSettled(
+      const cleanup = await Promise.allSettled(
         attempted.map((objectName) => this.store.remove(objectName)),
       );
+
+      for (const [index, result] of cleanup.entries()) {
+        if (result.status === 'rejected') {
+          logger?.error(
+            {
+              err: result.reason,
+              event: 'upload_cleanup_failed',
+              uploadId,
+              objectName: attempted[index],
+            },
+            'Failed to clean up an attempted upload object',
+          );
+        }
+      }
+
       throw error;
     }
 
