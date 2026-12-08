@@ -53,13 +53,17 @@ export function buildApp(service: UploadService) {
     if (error instanceof ApiError) {
       return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
     }
-    if (error.code === 'FST_REQ_FILE_TOO_LARGE') {
+    if (error instanceof app.multipartErrors.RequestFileTooLargeError) {
       return reply.code(413).send({ error: { code: 'FILE_TOO_LARGE', message: 'Maximum file size is 5 MB.' } });
     }
-    if (error.code === 'FST_FILES_LIMIT') {
+    if (error instanceof app.multipartErrors.FilesLimitError) {
       return reply.code(400).send({ error: { code: 'TOO_MANY_FILES', message: 'Maximum 10 files per upload.' } });
     }
-    if (error.code?.startsWith('FST_') || error.statusCode === 400) {
+    if (
+      error instanceof app.multipartErrors.FieldsLimitError ||
+      error instanceof app.multipartErrors.PartsLimitError ||
+      error instanceof app.multipartErrors.InvalidMultipartContentTypeError
+    ) {
       return reply.code(400).send({ error: { code: 'INVALID_MULTIPART', message: 'Invalid multipart request.' } });
     }
     request.log.error({ err: error }, 'Request failed');
