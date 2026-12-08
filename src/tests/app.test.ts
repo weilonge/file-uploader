@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildApp } from '../src/app.js';
-import { UploadService } from '../src/service.js';
-import type {
-  UploadRecord,
-  UploadRepository,
-  UploadStore,
-} from '../src/domain.js';
+import { buildApp } from '../app.js';
+import { UploadService } from '../service.js';
+import type { UploadRecord, UploadRepository, UploadStore } from '../domain.js';
 
 function setup() {
   const objects = new Map<string, Buffer>();
