@@ -12,13 +12,23 @@ const MAX_FILES = 10;
 export function buildApp(service: UploadService) {
   const app = Fastify({ logger: true });
   app.register(multipart, {
-    limits: { fileSize: MAX_FILE_BYTES, files: MAX_FILES + 1, fields: 100, parts: 200 },
+    limits: {
+      fileSize: MAX_FILE_BYTES,
+      files: MAX_FILES + 1,
+      fields: 100,
+      parts: 200,
+    },
     throwFileSizeLimit: true,
   });
 
   app.get('/health', async () => ({ status: 'ok' }));
   app.post('/v1/uploads', async (request, reply) => {
-    if (!request.isMultipart()) throw new ApiError(400, 'INVALID_MULTIPART', 'Expected multipart/form-data.');
+    if (!request.isMultipart())
+      throw new ApiError(
+        400,
+        'INVALID_MULTIPART',
+        'Expected multipart/form-data.',
+      );
     const files = [];
     let totalBytes = 0;
     let count = 0;
@@ -30,44 +40,81 @@ export function buildApp(service: UploadService) {
         continue;
       }
       count++;
-      if (count > MAX_FILES) throw new ApiError(400, 'TOO_MANY_FILES', 'Maximum 10 files per upload.');
+      if (count > MAX_FILES)
+        throw new ApiError(
+          400,
+          'TOO_MANY_FILES',
+          'Maximum 10 files per upload.',
+        );
       const chunks: Buffer[] = [];
       for await (const chunk of part.file) {
         const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         totalBytes += bytes.length;
-        if (totalBytes > MAX_TOTAL_BYTES) throw new ApiError(413, 'REQUEST_TOO_LARGE', 'Maximum total file size is 25 MB.');
+        if (totalBytes > MAX_TOTAL_BYTES)
+          throw new ApiError(
+            413,
+            'REQUEST_TOO_LARGE',
+            'Maximum total file size is 25 MB.',
+          );
         chunks.push(bytes);
       }
-      if (part.file.truncated) throw new ApiError(413, 'FILE_TOO_LARGE', 'Maximum file size is 5 MB.');
+      if (part.file.truncated)
+        throw new ApiError(413, 'FILE_TOO_LARGE', 'Maximum file size is 5 MB.');
       files.push(await validateFile(part.filename, Buffer.concat(chunks)));
     }
-    if (files.length === 0) throw new ApiError(400, 'NO_FILES', 'At least one file is required.');
+    if (files.length === 0)
+      throw new ApiError(400, 'NO_FILES', 'At least one file is required.');
     return reply.code(201).send(await service.create(files));
   });
 
-  app.get<{ Params: { uploadId: string } }>('/v1/uploads/:uploadId', async (request) => {
-    return service.get(request.params.uploadId);
-  });
+  app.get<{ Params: { uploadId: string } }>(
+    '/v1/uploads/:uploadId',
+    async (request) => {
+      return service.get(request.params.uploadId);
+    },
+  );
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
-      return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
+      return reply
+        .code(error.statusCode)
+        .send({ error: { code: error.code, message: error.message } });
     }
     if (error instanceof app.multipartErrors.RequestFileTooLargeError) {
-      return reply.code(413).send({ error: { code: 'FILE_TOO_LARGE', message: 'Maximum file size is 5 MB.' } });
+      return reply.code(413).send({
+        error: {
+          code: 'FILE_TOO_LARGE',
+          message: 'Maximum file size is 5 MB.',
+        },
+      });
     }
     if (error instanceof app.multipartErrors.FilesLimitError) {
-      return reply.code(400).send({ error: { code: 'TOO_MANY_FILES', message: 'Maximum 10 files per upload.' } });
+      return reply.code(400).send({
+        error: {
+          code: 'TOO_MANY_FILES',
+          message: 'Maximum 10 files per upload.',
+        },
+      });
     }
     if (
       error instanceof app.multipartErrors.FieldsLimitError ||
       error instanceof app.multipartErrors.PartsLimitError ||
       error instanceof app.multipartErrors.InvalidMultipartContentTypeError
     ) {
-      return reply.code(400).send({ error: { code: 'INVALID_MULTIPART', message: 'Invalid multipart request.' } });
+      return reply.code(400).send({
+        error: {
+          code: 'INVALID_MULTIPART',
+          message: 'Invalid multipart request.',
+        },
+      });
     }
     request.log.error({ err: error }, 'Request failed');
-    return reply.code(503).send({ error: { code: 'SERVICE_UNAVAILABLE', message: 'Service temporarily unavailable.' } });
+    return reply.code(503).send({
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Service temporarily unavailable.',
+      },
+    });
   });
   return app;
 }

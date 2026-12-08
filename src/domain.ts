@@ -25,7 +25,11 @@ export interface UploadRepository {
   get(uploadId: string): Promise<UploadRecord | null>;
 }
 export class ApiError extends Error {
-  constructor(public statusCode: number, public code: string, message: string) {
+  constructor(
+    public statusCode: number,
+    public code: string,
+    message: string,
+  ) {
     super(message);
   }
 }
