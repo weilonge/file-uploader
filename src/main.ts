@@ -2,7 +2,8 @@ import { buildApp } from './app.js';
 import { createGcpAdapters } from './gcp.js';
 import { UploadService } from './service.js';
 
-const projectId = process.env.GCP_PROJECT_ID ?? process.env.GOOGLE_CLOUD_PROJECT;
+const projectId =
+  process.env.GCP_PROJECT_ID ?? process.env.GOOGLE_CLOUD_PROJECT;
 const bucket = process.env.GCS_BUCKET;
 if (!projectId || !bucket) {
   console.error('Missing GCP_PROJECT_ID or GCS_BUCKET configuration.');
@@ -18,5 +19,7 @@ try {
   process.exit(1);
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => { void app.close().then(() => process.exit(0)); });
+  process.on(signal, () => {
+    void app.close().then(() => process.exit(0));
+  });
 }

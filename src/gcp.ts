@@ -2,8 +2,12 @@ import { Firestore } from '@google-cloud/firestore';
 import { Storage } from '@google-cloud/storage';
 import type { UploadRecord, UploadRepository, UploadStore } from './domain.js';
 
-export function createGcpAdapters(projectId: string, bucketName: string): {
-  store: UploadStore; repository: UploadRepository;
+export function createGcpAdapters(
+  projectId: string,
+  bucketName: string,
+): {
+  store: UploadStore;
+  repository: UploadRepository;
 } {
   const storage = new Storage({ projectId });
   const bucket = storage.bucket(bucketName);
@@ -13,7 +17,8 @@ export function createGcpAdapters(projectId: string, bucketName: string): {
     store: {
       async put(objectName, data, contentType) {
         await bucket.file(objectName).save(data, {
-          resumable: false, validation: 'crc32c',
+          resumable: false,
+          validation: 'crc32c',
           metadata: { contentType },
           preconditionOpts: { ifGenerationMatch: 0 },
         });
@@ -23,7 +28,9 @@ export function createGcpAdapters(projectId: string, bucketName: string): {
       },
       async sign(objectName, expiresAt) {
         const [url] = await bucket.file(objectName).getSignedUrl({
-          version: 'v4', action: 'read', expires: expiresAt,
+          version: 'v4',
+          action: 'read',
+          expires: expiresAt,
         });
         return url;
       },
@@ -34,7 +41,7 @@ export function createGcpAdapters(projectId: string, bucketName: string): {
       },
       async get(uploadId) {
         const snapshot = await collection.doc(uploadId).get();
-        return snapshot.exists ? snapshot.data() as UploadRecord : null;
+        return snapshot.exists ? (snapshot.data() as UploadRecord) : null;
       },
     },
   };
