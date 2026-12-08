@@ -138,6 +138,7 @@ describe('file upload API', () => {
     });
     expect(response.statusCode).toBe(413);
     expect(response.json().error.code).toBe('FILE_TOO_LARGE');
+    expect(response.headers['x-request-id']).toBeTruthy();
     expect(uploads.size).toBe(0);
     await app.close();
   });
@@ -159,13 +160,23 @@ describe('file upload API', () => {
     const { objects, uploads } = setup();
     // Simulate an unavailable repository by constructing a separate service.
     const store: UploadStore = {
-      async put(name, data) { objects.set(name, data); },
-      async remove(name) { objects.delete(name); },
-      async sign() { throw new Error('secret cloud details'); },
+      async put(name, data) {
+        objects.set(name, data);
+      },
+      async remove(name) {
+        objects.delete(name);
+      },
+      async sign() {
+        throw new Error('secret cloud details');
+      },
     };
     const repository: UploadRepository = {
-      async create() { throw new Error('secret cloud details'); },
-      async get() { return null; },
+      async create() {
+        throw new Error('secret cloud details');
+      },
+      async get() {
+        return null;
+      },
     };
     const failingApp = buildApp(new UploadService(store, repository));
     const response = await failingApp.inject({
@@ -175,10 +186,10 @@ describe('file upload API', () => {
     });
     expect(response.statusCode).toBe(503);
     expect(response.json().error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(response.headers['x-request-id']).toBeTruthy();
     expect(response.body).not.toContain('secret cloud details');
     expect(objects.size).toBe(0);
     expect(uploads.size).toBe(0);
     await failingApp.close();
   });
-
 });
