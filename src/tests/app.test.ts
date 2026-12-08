@@ -118,10 +118,12 @@ describe('file upload API', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/v1/uploads',
-      ...multipart(Array.from({ length: 11 }, (_, i) => ({
-        name: `file-${i}.txt`,
-        data: 'hello',
-      }))),
+      ...multipart(
+        Array.from({ length: 11 }, (_, i) => ({
+          name: `file-${i}.txt`,
+          data: 'hello',
+        })),
+      ),
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().error.code).toBe('TOO_MANY_FILES');
@@ -134,7 +136,9 @@ describe('file upload API', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/v1/uploads',
-      ...multipart([{ name: 'big.txt', data: 'x'.repeat(5 * 1024 * 1024 + 1) }]),
+      ...multipart([
+        { name: 'big.txt', data: 'x'.repeat(5 * 1024 * 1024 + 1) },
+      ]),
     });
     expect(response.statusCode).toBe(413);
     expect(response.json().error.code).toBe('FILE_TOO_LARGE');
