@@ -1,0 +1,69 @@
+import Fastify from 'fastify';
+import multipart from '@fastify/multipart';
+import { ApiError } from './domain.js';
+import { UploadService } from './service.js';
+import { validateFile } from './validate.js';
+
+const MB = 1024 * 1024;
+const MAX_FILE_BYTES = 5 * MB;
+const MAX_TOTAL_BYTES = 25 * MB;
+const MAX_FILES = 10;
+
+export function buildApp(service: UploadService) {
+  const app = Fastify({ logger: true });
+  app.register(multipart, {
+    limits: { fileSize: MAX_FILE_BYTES, files: MAX_FILES + 1, fields: 100, parts: 200 },
+    throwFileSizeLimit: true,
+  });
+
+  app.get('/health', async () => ({ status: 'ok' }));
+  app.post('/v1/uploads', async (request, reply) => {
+    if (!request.isMultipart()) throw new ApiError(400, 'INVALID_MULTIPART', 'Expected multipart/form-data.');
+    const files = [];
+    let totalBytes = 0;
+    let count = 0;
+    for await (const part of request.parts()) {
+      if (part.type !== 'file') continue;
+      // Always consume file streams, including ignored file fields.
+      if (part.fieldname !== 'files') {
+        part.file.resume();
+        continue;
+      }
+      count++;
+      if (count > MAX_FILES) throw new ApiError(400, 'TOO_MANY_FILES', 'Maximum 10 files per upload.');
+      const chunks: Buffer[] = [];
+      for await (const chunk of part.file) {
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += bytes.length;
+        if (totalBytes > MAX_TOTAL_BYTES) throw new ApiError(413, 'REQUEST_TOO_LARGE', 'Maximum total file size is 25 MB.');
+        chunks.push(bytes);
+      }
+      if (part.file.truncated) throw new ApiError(413, 'FILE_TOO_LARGE', 'Maximum file size is 5 MB.');
+      files.push(await validateFile(part.filename, Buffer.concat(chunks)));
+    }
+    if (files.length === 0) throw new ApiError(400, 'NO_FILES', 'At least one file is required.');
+    return reply.code(201).send(await service.create(files));
+  });
+
+  app.get<{ Params: { uploadId: string } }>('/v1/uploads/:uploadId', async (request) => {
+    return service.get(request.params.uploadId);
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ApiError) {
+      return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
+    }
+    if (error.code === 'FST_REQ_FILE_TOO_LARGE') {
+      return reply.code(413).send({ error: { code: 'FILE_TOO_LARGE', message: 'Maximum file size is 5 MB.' } });
+    }
+    if (error.code === 'FST_FILES_LIMIT') {
+      return reply.code(400).send({ error: { code: 'TOO_MANY_FILES', message: 'Maximum 10 files per upload.' } });
+    }
+    if (error.code?.startsWith('FST_') || error.statusCode === 400) {
+      return reply.code(400).send({ error: { code: 'INVALID_MULTIPART', message: 'Invalid multipart request.' } });
+    }
+    request.log.error({ err: error }, 'Request failed');
+    return reply.code(503).send({ error: { code: 'SERVICE_UNAVAILABLE', message: 'Service temporarily unavailable.' } });
+  });
+  return app;
+}
