@@ -13,6 +13,7 @@ export function createGcpAdapters(
   const bucket = storage.bucket(bucketName);
   const firestore = new Firestore({ projectId });
   const collection = firestore.collection('uploads');
+
   return {
     store: {
       async put(objectName, data, contentType) {
@@ -32,6 +33,7 @@ export function createGcpAdapters(
           action: 'read',
           expires: expiresAt,
         });
+
         return url;
       },
     },
@@ -41,6 +43,7 @@ export function createGcpAdapters(
       },
       async get(uploadId) {
         const snapshot = await collection.doc(uploadId).get();
+
         return snapshot.exists ? (snapshot.data() as UploadRecord) : null;
       },
     },

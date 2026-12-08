@@ -18,6 +18,7 @@ export class UploadService {
     const createdAt = new Date().toISOString();
     const records = files.map((file) => {
       const fileId = randomUUID();
+
       return {
         fileId,
         name: file.name,
@@ -28,12 +29,14 @@ export class UploadService {
     });
     const upload: UploadRecord = { uploadId, createdAt, files: records };
     const attempted: string[] = [];
+
     try {
       for (const [index, file] of files.entries()) {
         const record = records[index]!;
         attempted.push(record.objectName); // Include failed/ambiguous writes in cleanup.
         await this.store.put(record.objectName, file.data, record.contentType);
       }
+
       // Firestore document is the completion marker: GET only sees committed uploads.
       await this.repository.create(upload);
     } catch (error) {
@@ -42,6 +45,7 @@ export class UploadService {
       );
       throw error;
     }
+
     return {
       uploadId,
       createdAt,
@@ -57,9 +61,13 @@ export class UploadService {
     ) {
       throw new ApiError(404, 'UPLOAD_NOT_FOUND', 'Upload not found.');
     }
+
     const upload = await this.repository.get(uploadId);
-    if (!upload)
+
+    if (!upload) {
       throw new ApiError(404, 'UPLOAD_NOT_FOUND', 'Upload not found.');
+    }
+
     const expiresAt = Date.now() + 15 * 60 * 1000;
     const files = await Promise.all(
       upload.files.map(async ({ objectName, ...file }) => ({
@@ -68,6 +76,7 @@ export class UploadService {
         downloadUrlExpiresAt: new Date(expiresAt).toISOString(),
       })),
     );
+
     return { uploadId: upload.uploadId, createdAt: upload.createdAt, files };
   }
 }

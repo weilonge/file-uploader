@@ -30,14 +30,17 @@ function setup() {
     },
   };
   const app = buildApp(new UploadService(store, repository));
+
   return { app, objects, uploads };
 }
+
 function multipart(files: { name: string; data: string; field?: string }[]) {
   const boundary = 'test-boundary-123';
   const parts = files.map(
     ({ name, data, field = 'files' }) =>
       `--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n${data}\r\n`,
   );
+
   return {
     headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
     payload: Buffer.from(parts.join('') + `--${boundary}--\r\n`),
@@ -55,6 +58,7 @@ describe('file upload API', () => {
     expect(response.statusCode).toBe(400);
     await app.close();
   });
+
   it('uploads and retrieves completed metadata', async () => {
     const { app, objects } = setup();
     const response = await app.inject({
@@ -74,6 +78,7 @@ describe('file upload API', () => {
     expect(get.json().files[0].downloadUrl).toContain('https://');
     await app.close();
   });
+
   it('rejects invalid UTF-8 without storing files', async () => {
     const { app, objects } = setup();
     const response = await app.inject({
@@ -88,6 +93,7 @@ describe('file upload API', () => {
     expect(objects.size).toBe(0);
     await app.close();
   });
+
   it('returns 404 for unknown uploads', async () => {
     const { app } = setup();
     const response = await app.inject({
