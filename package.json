@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@fastify/multipart": "^9.0.0",
-    "@google-cloud/firestore": "^7.0.0",
+    "@google-cloud/firestore": "^9.4.1",
     "@google-cloud/storage": "^9.0.0",
     "fastify": "^5.0.0",
     "sharp": "^0.35.6"
