@@ -122,7 +122,10 @@ export function buildApp(service: UploadService) {
     if (
       error instanceof app.multipartErrors.FieldsLimitError ||
       error instanceof app.multipartErrors.PartsLimitError ||
-      error instanceof app.multipartErrors.InvalidMultipartContentTypeError
+      error instanceof app.multipartErrors.InvalidMultipartContentTypeError ||
+      (error instanceof Error &&
+        (error.message === 'Unexpected end of form' ||
+          error.message === 'Malformed part header'))
     ) {
       return reply.code(400).send({
         error: {
