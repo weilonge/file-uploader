@@ -10,18 +10,20 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
-  "engines": {"node": ">=20"},
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@fastify/multipart": "^9.0.0",
     "@google-cloud/firestore": "^7.0.0",
-    "@google-cloud/storage": "^7.0.0",
+    "@google-cloud/storage": "^9.0.0",
     "fastify": "^5.0.0",
-    "sharp": "^0.34.0"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
-    "vitest": "^3.0.0"
+    "vitest": "^5.1.2"
   }
 }
