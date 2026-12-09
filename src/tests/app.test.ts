@@ -6,6 +6,7 @@ import type { UploadRecord, UploadRepository, UploadStore } from '../domain.js';
 function setup() {
   const objects = new Map<string, Buffer>();
   const uploads = new Map<string, UploadRecord>();
+  const downloadAttempts = new Map<string, number>();
   const store: UploadStore = {
     async put(name, data) {
       objects.set(name, data);
@@ -24,10 +25,14 @@ function setup() {
     async get(id) {
       return uploads.get(id) ?? null;
     },
+    async recordDownloadAttempt(uploadId, fileId) {
+      const key = `${uploadId}/${fileId}`;
+      downloadAttempts.set(key, (downloadAttempts.get(key) ?? 0) + 1);
+    },
   };
   const app = buildApp(new UploadService(store, repository));
 
-  return { app, objects, uploads };
+  return { app, objects, uploads, downloadAttempts };
 }
 
 function multipart(files: { name: string; data: string; field?: string }[]) {
@@ -72,6 +77,50 @@ describe('file upload API', () => {
     });
     expect(get.statusCode).toBe(200);
     expect(get.json().files[0].downloadUrl).toContain('https://');
+    expect(get.json().files[0].stableDownloadUrl).toBe(
+      `/v1/uploads/${upload.uploadId}/files/${upload.files[0].fileId}/download`,
+    );
+    await app.close();
+  });
+
+  it('redirects to GCS and counts attempts per file', async () => {
+    const { app, downloadAttempts } = setup();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...multipart([{ name: 'hello.txt', data: 'hello' }]),
+    });
+    const upload = response.json();
+    const path = `/v1/uploads/${upload.uploadId}/files/${upload.files[0].fileId}/download`;
+    const redirect = await app.inject({ method: 'GET', url: path });
+    expect(redirect.statusCode).toBe(302);
+    expect(redirect.headers.location).toContain('https://example.invalid/');
+    expect(redirect.headers['cache-control']).toBe('no-store');
+    expect(
+      downloadAttempts.get(`${upload.uploadId}/${upload.files[0].fileId}`),
+    ).toBe(1);
+    await app.inject({ method: 'GET', url: path });
+    expect(
+      downloadAttempts.get(`${upload.uploadId}/${upload.files[0].fileId}`),
+    ).toBe(2);
+    await app.close();
+  });
+
+  it('rejects unknown files without counting attempts', async () => {
+    const { app, downloadAttempts } = setup();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...multipart([{ name: 'hello.txt', data: 'hello' }]),
+    });
+    const upload = response.json();
+    const result = await app.inject({
+      method: 'GET',
+      url: `/v1/uploads/${upload.uploadId}/files/00000000-0000-4000-8000-000000000000/download`,
+    });
+    expect(result.statusCode).toBe(404);
+    expect(result.json().error.code).toBe('FILE_NOT_FOUND');
+    expect(downloadAttempts.size).toBe(0);
     await app.close();
   });
 
@@ -181,6 +230,7 @@ describe('file upload API', () => {
       async get() {
         return null;
       },
+      async recordDownloadAttempt() {},
     };
     const failingApp = buildApp(new UploadService(store, repository));
     const response = await failingApp.inject({
