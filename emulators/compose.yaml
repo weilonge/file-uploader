@@ -1,0 +1,29 @@
+services:
+  storage:
+    image: fsouza/fake-gcs-server:1.52.3
+    restart: unless-stopped
+    command:
+      - -scheme
+      - http
+      - -port
+      - "4443"
+      - -public-host
+      - "${GCS_PUBLIC_HOST:-localhost:4443}"
+    ports:
+      - "4443:4443"
+    volumes:
+      - ./gcs:/data
+
+  firestore:
+    build:
+      context: .
+      dockerfile: Dockerfile.firestore
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    volumes:
+      - ./firebase.json:/workspace/firebase.json:ro
+      - firebase-cache:/root/.cache/firebase
+
+volumes:
+  firebase-cache:

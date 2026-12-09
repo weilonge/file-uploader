@@ -2,3 +2,7 @@ dist
 node_modules
 
 .env.emulators
+
+# GCS emulator fixture data (preserve the setup README)
+/emulators/gcs/*
+!/emulators/gcs/README.md
