@@ -96,38 +96,20 @@ UUID-based object names avoid using untrusted filenames as paths. File bytes liv
 
 ## Local development with emulators
 
-The API supports a Firestore emulator for metadata and [fsouza/fake-gcs-server](https://github.com/fsouza/fake-gcs-server) for object storage. The canonical Docker Compose configuration is [`emulators/compose.yaml`](emulators/compose.yaml), which starts **both** emulators. The Fastify API runs separately on the developer machine. The emulator-backed upload → metadata → download workflow has been manually verified; the 44-case live integration suite described below was run against **Cloud Run**, not against the emulators.
+For a complete walkthrough of **same-machine** and **macOS API + Ubuntu emulator host** configurations, see [Local development](docs/LOCAL_DEVELOPMENT.md). It includes Docker Compose startup, configurable environment variables, an upload → metadata → HTTP 302 redirect → byte-for-byte download smoke test, and troubleshooting.
 
-On the emulator host (Docker Compose required), from the repository root:
+Quick start when the API and emulators share a machine:
 
 ```sh
 mkdir -p emulators/gcs/file-uploader-local
-cd emulators
-# For a remote emulator host, use its LAN address so returned GCS URLs are reachable.
-export GCS_PUBLIC_HOST="EMULATOR_HOST:4443"
-docker compose up -d --build
-docker compose ps
-```
-
-Replace `EMULATOR_HOST` with the emulator machine's reachable hostname or IP. For same-machine development, use `localhost` (the Compose default), and omit the export. Firestore listens on port `8085`; fake GCS listens on `4443`. Keep these unauthenticated emulator ports restricted to a trusted network.
-
-On the machine running Fastify (for example, macOS with emulators on Ubuntu), from the repository root:
-
-```sh
-export GCP_PROJECT_ID="demo-file-uploader"
-export FIRESTORE_DATABASE_ID="file-uploader"
-export GCS_BUCKET="file-uploader-local"
-export FIRESTORE_EMULATOR_HOST="EMULATOR_HOST:8085"
-export GCS_EMULATOR_HOST="http://EMULATOR_HOST:4443"
+docker compose -f emulators/compose.yaml up -d --build
 npm ci
-npm run dev
+bash scripts/dev-emulators.sh
 ```
 
-Use `127.0.0.1` for `EMULATOR_HOST` if the emulators run locally. Alternatively, `bash scripts/dev-emulators.sh` starts the API with localhost emulator defaults. The named Firestore database is `file-uploader`; both sides must use the same project and database configuration.
+The canonical Compose file starts both Firestore (port 8085) and fake GCS (port 4443). The Fastify API runs on port 8080. `scripts/dev-emulators.sh` uses localhost endpoints by default, but honors `FIRESTORE_EMULATOR_HOST` and `GCS_EMULATOR_HOST` overrides for a trusted remote host. The emulator-backed workflow has been manually verified.
 
-The Firestore SDK uses `FIRESTORE_EMULATOR_HOST`, while `src/main.ts` selects the HTTP-based fake GCS adapter when `GCS_EMULATOR_HOST` is set. The GCS emulator returns **unsigned, non-expiring HTTP download URLs**; it does not model IAM signing or expiry. Accordingly, the current live integration runner, which asserts HTTPS signed URLs and expiry, targets a deployed test service rather than this emulator configuration.
-
-Do not enable emulator variables in Cloud Run or expose emulator ports to the public internet.
+Fake GCS uses **unsigned HTTP download URLs**, not production V4 signed HTTPS URLs. The current 44-case live integration suite targets deployed test infrastructure and is not emulator-compatible as-is. Do not expose emulators publicly or enable emulator settings in Cloud Run.
 
 ## Live integration tests
 
