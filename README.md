@@ -14,9 +14,12 @@ npm test
 npm run typecheck
 export GCP_PROJECT_ID='your-project-id'
 export GCS_BUCKET='your-private-bucket'
+export FIRESTORE_DATABASE_ID='file-uploader'
 gcloud auth application-default login
 npm run dev
 ```
+
+`FIRESTORE_DATABASE_ID` is required; the service does not fall back to `(default)` to avoid accessing an unrelated database.
 
 Tests use in-memory adapters and do not contact GCP. `npm run dev` requires environment configuration but will not access cloud services until requests require them. For cloud integration tests, use a dedicated test bucket and project and clean up uploaded objects/documents.
 
@@ -47,7 +50,7 @@ All files are validated in memory before cloud writes. If an object write or Fir
 - Enable Cloud Run, Cloud Build, Artifact Registry, Firestore, Cloud Storage and IAM Credentials APIs.
 - Create Firestore Native database, a **private** bucket with public access prevention, and a dedicated runtime service account.
 - Scope bucket permissions to the runtime account (for example `roles/storage.objectUser`); use `roles/datastore.user` for Firestore access. V4 signing using attached service account identity requires `iam.serviceAccounts.signBlob` (typically `roles/iam.serviceAccountTokenCreator` on the signer identity) and the IAM Credentials API.
-- Deploy from source using `gcloud run deploy SERVICE --source . --region REGION --service-account SERVICE_ACCOUNT_EMAIL --set-env-vars GCP_PROJECT_ID=PROJECT,GCS_BUCKET=BUCKET`. Cloud Build builds the Linux image remotely. A production-ready Dockerfile/build configuration and exact IAM commands will be added before deployment.
+- Deploy from source using `gcloud run deploy SERVICE --source . --region REGION --service-account SERVICE_ACCOUNT_EMAIL --set-env-vars GCP_PROJECT_ID=PROJECT,GCS_BUCKET=BUCKET,FIRESTORE_DATABASE_ID=DATABASE`. Cloud Build builds the Linux image remotely. A production-ready Dockerfile/build configuration and exact IAM commands will be added before deployment.
 
 ## Before production
 
