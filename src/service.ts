@@ -102,7 +102,7 @@ export class UploadService {
     return { uploadId: upload.uploadId, createdAt: upload.createdAt, files };
   }
 
-  async download(uploadId: string, fileId: string) {
+  async download(uploadId: string, fileId: string, logger?: FastifyBaseLogger) {
     const upload = await this.findUpload(uploadId);
     const file = UUID_PATTERN.test(fileId)
       ? upload.files.find((item) => item.fileId === fileId)
@@ -116,8 +116,16 @@ export class UploadService {
       file.objectName,
       Date.now() + SIGNED_URL_LIFETIME_MS,
     );
-    // Counts attempts to redirect, not confirmed transfers or downloaded bytes.
-    await this.repository.recordDownloadAttempt(uploadId, fileId, file.size);
+    // Analytics is best-effort: don't delay or fail downloads for a Firestore write.
+    // Cloud Run may stop work after the response, so this counter is approximate.
+    void this.repository
+      .recordDownloadAttempt(uploadId, fileId, file.size)
+      .catch((error: unknown) => {
+        logger?.warn(
+          { err: error, uploadId, fileId },
+          'Failed to record download attempt',
+        );
+      });
 
     return signedUrl;
   }

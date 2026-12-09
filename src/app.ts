@@ -102,7 +102,7 @@ export function buildApp(service: UploadService) {
     '/v1/uploads/:uploadId/files/:fileId/download',
     async (request, reply) => {
       const { uploadId, fileId } = request.params;
-      const url = await service.download(uploadId, fileId);
+      const url = await service.download(uploadId, fileId, request.log);
 
       return reply.header('Cache-Control', 'no-store').redirect(url, 302);
     },
