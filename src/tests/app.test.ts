@@ -282,4 +282,58 @@ describe('file upload API', () => {
     expect(uploads.size).toBe(0);
     await failingApp.close();
   });
+  it('rejects uploads when the per-instance concurrency limit is reached', async () => {
+    let release!: () => void;
+    let started!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const objects = new Map<string, Buffer>();
+    const uploads = new Map<string, UploadRecord>();
+    const store: UploadStore = {
+      async put(name, data) {
+        started();
+        await blocked;
+        objects.set(name, data);
+      },
+      async remove(name) { objects.delete(name); },
+      async sign(name) { return `https://example.invalid/${name}`; },
+    };
+    const repository: UploadRepository = {
+      async create(upload) { uploads.set(upload.uploadId, upload); },
+      async get(id) { return uploads.get(id) ?? null; },
+      async recordDownloadAttempt() {},
+    };
+    const app = buildApp(new UploadService(store, repository), {
+      maxConcurrentUploads: 1,
+    });
+    try {
+      const first = app.inject({
+        method: 'POST',
+        url: '/v1/uploads',
+        ...multipart([{ name: 'one.txt', data: 'first' }]),
+      });
+      await entered;
+      const second = await app.inject({
+        method: 'POST',
+        url: '/v1/uploads',
+        ...multipart([{ name: 'two.txt', data: 'second' }]),
+      });
+      expect(second.statusCode).toBe(429);
+      expect(second.headers['retry-after']).toBe('1');
+      expect(second.json().error.code).toBe('TOO_MANY_REQUESTS');
+      release();
+      expect((await first).statusCode).toBe(201);
+      expect(uploads.size).toBe(1);
+      const third = await app.inject({
+        method: 'POST',
+        url: '/v1/uploads',
+        ...multipart([{ name: 'three.txt', data: 'third' }]),
+      });
+      expect(third.statusCode).toBe(201);
+    } finally {
+      release();
+      await app.close();
+    }
+  });
+
 });
