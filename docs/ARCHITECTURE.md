@@ -1,6 +1,6 @@
 # File Uploader Architecture
 
-This document describes the implementation on the `architecture_docs` branch, based on `master` at commit `c0631f0`. All diagrams are Mermaid and render directly in GitHub.
+This document describes the current application architecture, including the class-based storage and repository adapters. All diagrams use Mermaid syntax for rendering on GitHub.
 
 ## 1. System overview
 
@@ -53,31 +53,35 @@ flowchart TD
     App["app.ts<br/>Fastify routes, multipart limits, error handling"]
     Validate["validate.ts<br/>file content validation"]
     Service["service.ts<br/>UploadService orchestration"]
-    Domain["domain.ts<br/>interfaces and records"]
-    GCP["gcp.ts<br/>GCS + Firestore adapters"]
-    Emu["emulator-storage.ts<br/>fake GCS HTTP adapter"]
+    Domain["domain.ts<br/>UploadStore and UploadRepository interfaces"]
+    GCS["gcs-store.ts<br/>GcsStore"]
+    Emu["emulator-store.ts<br/>EmulatorStore"]
+    FS["firestore-repository.ts<br/>FirestoreRepository"]
     Main --> App
     Main --> Service
-    Main --> GCP
-    Main -. "GCS_EMULATOR_HOST set" .-> Emu
+    Main --> FS
+    Main -->|"production GCS"| GCS
+    Main -->|"GCS_EMULATOR_HOST set"| Emu
     App --> Validate
     App --> Service
-    Service -. "UploadStore / UploadRepository" .-> Domain
-    GCP -. "implements interfaces" .-> Domain
-    Emu -. "implements UploadStore shape" .-> Domain
+    Service -. "depends on interfaces" .-> Domain
+    GCS -. "implements UploadStore" .-> Domain
+    Emu -. "implements UploadStore" .-> Domain
+    FS -. "implements UploadRepository" .-> Domain
 ```
 
-`main.ts` always constructs the Firestore repository using `gcp.ts`; the Firestore SDK redirects to the emulator when `FIRESTORE_EMULATOR_HOST` is set. Only the GCS store is explicitly switched to `emulator-storage.ts` when `GCS_EMULATOR_HOST` is set.
+`main.ts` always constructs `FirestoreRepository` from `firestore-repository.ts`. The Firestore SDK connects to the emulator when `FIRESTORE_EMULATOR_HOST` is set. For object storage, `main.ts` selects `EmulatorStore` from `emulator-store.ts` when `GCS_EMULATOR_HOST` is set, or `GcsStore` from `gcs-store.ts` otherwise. The production GCS client is not constructed in emulator mode. Both storage classes explicitly implement `UploadStore`, while `FirestoreRepository` implements `UploadRepository`.
 
-| Module                | Responsibility                                                              |
-| --------------------- | --------------------------------------------------------------------------- |
-| `main.ts`             | Read configuration, select adapters, start and stop Fastify                 |
-| `app.ts`              | Routes, multipart parsing, file count/size limits, safe error responses     |
-| `validate.ts`         | Validate actual file content and supported formats                          |
-| `service.ts`          | Write orchestration, rollback attempts, metadata lookup, signing, analytics |
-| `domain.ts`           | `UploadStore`, `UploadRepository`, domain records, `ApiError`               |
-| `gcp.ts`              | GCS object storage and Firestore repository implementations                 |
-| `emulator-storage.ts` | Fake GCS REST adapter; unsigned object URLs                                 |
+| Module                    | Responsibility                                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `main.ts`                 | Read configuration, select implementations, start and stop Fastify                                    |
+| `app.ts`                  | Routes, multipart parsing, file count/size limits, safe error responses                               |
+| `validate.ts`             | Validate actual file content and supported formats                                                    |
+| `service.ts`              | Write orchestration, rollback attempts, metadata lookup, signing, analytics                           |
+| `domain.ts`               | `UploadStore`, `UploadRepository`, domain records, `ApiError`                                         |
+| `gcs-store.ts`            | `GcsStore implements UploadStore`; private GCS object operations and V4 signed URLs                   |
+| `emulator-store.ts`       | `EmulatorStore implements UploadStore`; fake GCS REST operations and unsigned object URLs             |
+| `firestore-repository.ts` | `FirestoreRepository implements UploadRepository`; Firestore metadata and download-attempt operations |
 
 ## 3. Upload sequence (successful)
 
