@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { createGcpAdapters } from './gcp.js';
+import { createEmulatorStore } from './emulator-storage.js';
 import { UploadService } from './service.js';
 
 const projectId =
@@ -14,7 +15,15 @@ if (!projectId || !bucket || !databaseId) {
   process.exit(1);
 }
 
-const { store, repository } = createGcpAdapters(projectId, bucket, databaseId);
+const { store: productionStore, repository } = createGcpAdapters(
+  projectId,
+  bucket,
+  databaseId,
+);
+const emulatorEndpoint = process.env.GCS_EMULATOR_HOST;
+const store = emulatorEndpoint
+  ? createEmulatorStore(emulatorEndpoint, bucket)
+  : productionStore;
 const app = buildApp(new UploadService(store, repository));
 const port = Number(process.env.PORT ?? 8080);
 
