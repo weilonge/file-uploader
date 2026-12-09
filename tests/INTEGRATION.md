@@ -19,12 +19,12 @@ The sole argument is the service base URL, without an API path. The runner does 
 
 The eight checked-in images live in [`fixtures/`](fixtures/) and are described by [`fixtures/manifest.json`](fixtures/manifest.json).
 
-| Format | Accepted fixture | Oversized fixture |
-| --- | --- | --- |
-| PNG | `sample_image_1m.png` | `sample_image_6m.png` |
-| JPEG | `sample_image_1m.jpg` | `sample_image_6m.jpg` |
-| GIF | `sample_image_1m.gif` | `sample_image_6m.gif` |
-| WebP | `sample_image_1m.webp` | `sample_image_6m.webp` |
+| Format | Accepted fixture       | Oversized fixture      |
+| ------ | ---------------------- | ---------------------- |
+| PNG    | `sample_image_1m.png`  | `sample_image_6m.png`  |
+| JPEG   | `sample_image_1m.jpg`  | `sample_image_6m.jpg`  |
+| GIF    | `sample_image_1m.gif`  | `sample_image_6m.gif`  |
+| WebP   | `sample_image_1m.webp` | `sample_image_6m.webp` |
 
 The 1 MB images are 1280 × 720 and the 6 MB images are 3840 × 2160 (decimal MB: 1,000,000 and 6,000,000 bytes). Before sending any requests, the runner checks fixture filenames, sizes, expected format/dimensions **as declared in the manifest**, and SHA-256 hashes of the actual bytes. It does not independently decode images to verify dimensions; the API validates image content.
 
