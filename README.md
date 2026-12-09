@@ -10,7 +10,7 @@ A Node.js/TypeScript API for uploading 1–10 files, validating their actual con
 
 ## Run and test locally
 
-Requires Node.js 20+ and npm. Tests use in-memory adapters and **do not need GCP credentials**:
+Requires Node.js 20+ and npm. Run the automated tests with in-memory storage and repository adapters; **no GCP credentials or emulators are needed**:
 
 ```sh
 npm ci
@@ -27,7 +27,7 @@ gcloud auth application-default login
 npm run dev
 ```
 
-The API listens on `http://localhost:8080` by default. `FIRESTORE_DATABASE_ID` is required; the service does not silently use the default database. Local cloud-backed requests use real GCP resources and may incur charges.
+The API listens on `http://localhost:8080` by default. `FIRESTORE_DATABASE_ID` is required; the service does not silently use the default database. This local server uses **real GCP services**, not emulators; requests may incur charges. Firestore/GCS emulators are not configured for this project. Automated tests use in-memory adapters, while end-to-end testing can target a deployed service.
 
 ## API examples
 
@@ -57,9 +57,42 @@ curl -i "$BASE_URL/v1/uploads/not-a-valid-id"
 
 ## Storage model and failure handling
 
-- **Firestore:** `uploads/{uploadId}` stores `uploadId`, `createdAt`, and file records (`fileId`, `name`, `contentType`, `size`, `objectName`).
-- **Cloud Storage:** private objects at `uploads/{uploadId}/{fileId}`, addressed by random UUIDs. A completed Firestore document is the API's visibility marker; downloads use short-lived GCS V4 signed URLs.
-- **Failure handling:** all files are content-validated before cloud writes. If a GCS write or Firestore creation fails, the service attempts compensating deletion of attempted objects. This is not an atomic transaction across services: crashes and ambiguous remote failures can leave orphaned objects or require reconciliation.
+**Firestore Native mode** stores one document per completed upload. The `files` array is embedded because each request contains at most ten files; no separate file collection or joins are needed for retrieval.
+
+```text
+uploads/{uploadId}
+  uploadId: UUID
+  createdAt: ISO-8601 timestamp string
+  files:
+    - fileId: UUID
+      name: original filename
+      contentType: validated MIME type
+      size: byte count
+      objectName: uploads/{uploadId}/{fileId}
+
+uploads/{uploadId}/downloadAttempts/{fileId}
+  fileId: UUID
+  sizeBytes: number
+  attempts: incrementing count
+  lastAttemptAt: Firestore server timestamp
+```
+
+The `downloadAttempts` subcollection is **best-effort analytics** for the stable download redirect; it is not required for retrieving an upload.
+
+**Cloud Storage layout** (one private application bucket):
+
+```text
+gs://YOUR_PRIVATE_BUCKET/
+  uploads/
+    {uploadId}/
+      {fileId-1}
+      {fileId-2}
+      ...
+```
+
+UUID-based object names avoid using untrusted filenames as paths. File bytes live in GCS, not Firestore; original filenames and validated MIME types live in metadata. Objects are not public. The API returns 15-minute V4 signed URLs for download.
+
+**Completion and cleanup:** the service validates all files before cloud writes, uploads the objects, then creates the Firestore document. Only committed documents are retrievable via the API. On write/commit failure it attempts to delete all objects it tried to write. GCS and Firestore are not a single transaction: crashes or ambiguous remote failures can leave orphaned objects, so production would need reconciliation and retention policies.
 
 ## Deployment and IAM
 
