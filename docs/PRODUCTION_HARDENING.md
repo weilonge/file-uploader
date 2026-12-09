@@ -1,6 +1,6 @@
 # Production hardening plan
 
-Status: **design baseline, not production-ready**. This service currently accepts anonymous uploads. Do not deploy it as a public production service without choosing and implementing access control, abuse limits, and operational ownership.
+Status: **public demo hardening in progress, not production-ready**. The user has chosen to keep the API public. Prioritize abuse controls and retention rather than introducing authentication at this stage. This service currently accepts anonymous uploads. Do not deploy it as a public production service without choosing and implementing access control, abuse limits, and operational ownership.
 
 ## Current architecture and risks
 
@@ -11,15 +11,19 @@ Status: **design baseline, not production-ready**. This service currently accept
 - A failed write triggers best-effort cleanup, but crashes and failed cleanup can leave orphaned objects.
 - The health endpoint is public; there is no per-user identity, quota, or rate limiting.
 
+## Implemented first safeguard
+
+The upload route now limits simultaneous in-flight uploads **per Node.js process** (default 4, configurable with `MAX_CONCURRENT_UPLOADS`). Excess requests receive HTTP 429 with `Retry-After: 1`; the counter is released even on errors. This reduces memory spikes but **is not rate limiting**: it does not limit requests per minute, bytes per day, or traffic across Cloud Run instances. The safeguard is committed but has not yet been executed in the user environment.
+
 ## Decisions required before implementation
 
 | Decision | Recommended default | Rationale |
 | --- | --- | --- |
 | Intended clients | Decide browser/mobile, server-to-server, or both | Determines token format, CORS, and trust boundary |
-| Authentication | Cloud Run IAM for internal/service-to-service clients; OIDC/Firebase JWT verification for end-user clients | Avoid inventing a proprietary credential protocol |
+| Authentication | Keep anonymous access for this demo; revisit before any sensitive or multi-user use | Explicit demo decision; upload IDs are not an authorization boundary |
 | Authorization | Bind upload ownership to a verified principal; check ownership on metadata and download routes | Prevent upload-ID possession from granting unlimited access |
-| Public access | Disable unauthenticated Cloud Run invocation if clients can use IAM; otherwise enforce auth in app or trusted gateway | Current public deployment is a demo only |
-| Rate limiting | Per-identity quota at a managed gateway, with IP-based fallback for anonymous entry points | In-process counters are not shared across Cloud Run instances |
+| Public access | Retain anonymous Cloud Run access for the demo, with gateway-level abuse protection and spending safeguards | Explicit demo decision; this remains inappropriate for sensitive data |
+| Rate limiting | Managed edge rate limits and quotas for anonymous traffic; IP-based policies have NAT/shared-IP trade-offs | Per-process concurrency caps are not distributed rate limiting |
 | Retention | Explicit product retention period and GCS lifecycle rules, paired with Firestore metadata expiry/deletion | Lifecycle alone can leave dangling Firestore references |
 | Orphan cleanup | Scheduled reconciliation of GCS objects against committed Firestore records with a safety grace period | Recover from crashes and failed rollback |
 | Monitoring | Cloud Run 5xx/latency, request count, GCS bytes, Firestore errors, cleanup failures, and billing alerts | Detect failures and abuse early |
@@ -28,8 +32,8 @@ Do **not** enable authentication by changing the existing public Cloud Run servi
 
 ## Security implementation checklist
 
-- [ ] Select the caller identity model and document how tokens are validated (issuer, audience, signature, expiry, revocation requirements).
-- [ ] Require authorization on `POST /v1/uploads`, `GET /v1/uploads/:uploadId`, and stable download routes; define the `/health` policy separately.
+- [ ] Revisit the caller identity model before handling sensitive data; for this public demo, avoid claiming user isolation. If authentication is introduced, document and document how tokens are validated (issuer, audience, signature, expiry, revocation requirements).
+- [ ] For any future authenticated deployment, require authorization on `POST /v1/uploads`, `GET /v1/uploads/:uploadId`, and stable download routes; define the `/health` policy separately.
 - [ ] Add owner/tenant fields to new metadata and plan a safe migration for existing unowned records.
 - [ ] Configure managed rate limits and per-principal quotas. Include limits on request rate, concurrent uploads, and daily bytes.
 - [ ] Bound Cloud Run instance concurrency and memory; measure worst-case memory under concurrent 25 MiB requests.
