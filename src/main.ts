@@ -24,7 +24,10 @@ const emulatorEndpoint = process.env.GCS_EMULATOR_HOST;
 const store = emulatorEndpoint
   ? createEmulatorStore(emulatorEndpoint, bucket)
   : productionStore;
-const app = buildApp(new UploadService(store, repository));
+const maxConcurrentUploads = Number(process.env.MAX_CONCURRENT_UPLOADS ?? 4);
+const app = buildApp(new UploadService(store, repository), {
+  maxConcurrentUploads,
+});
 const port = Number(process.env.PORT ?? 8080);
 
 try {
