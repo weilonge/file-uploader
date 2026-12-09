@@ -6,11 +6,11 @@ services:
       - -scheme
       - http
       - -port
-      - "4443"
+      - '4443'
       - -public-host
-      - "${GCS_PUBLIC_HOST:-localhost:4443}"
+      - '${GCS_PUBLIC_HOST:-localhost:4443}'
     ports:
-      - "4443:4443"
+      - '4443:4443'
     volumes:
       - ./gcs:/data
 
@@ -20,7 +20,7 @@ services:
       dockerfile: Dockerfile.firestore
     restart: unless-stopped
     ports:
-      - "8085:8085"
+      - '8085:8085'
     volumes:
       - ./firebase.json:/workspace/firebase.json:ro
       - firebase-cache:/root/.cache/firebase
