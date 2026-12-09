@@ -8,7 +8,9 @@ const bucket = process.env.GCS_BUCKET;
 const databaseId = process.env.FIRESTORE_DATABASE_ID;
 
 if (!projectId || !bucket || !databaseId) {
-  console.error('Missing GCP_PROJECT_ID, GCS_BUCKET, or FIRESTORE_DATABASE_ID configuration.');
+  console.error(
+    'Missing GCP_PROJECT_ID, GCS_BUCKET, or FIRESTORE_DATABASE_ID configuration.',
+  );
   process.exit(1);
 }
 
