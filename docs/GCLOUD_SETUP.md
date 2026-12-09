@@ -4,25 +4,25 @@
 
 The file uploader runs a Fastify API on **Cloud Run** in `australia-southeast1`. It stores uploaded bytes in a **private Cloud Storage bucket**, upload metadata in a named **Firestore Native-mode database**, and produces short-lived **GCS V4 signed download URLs**. A source deployment uses **Cloud Build** to build a container and **Artifact Registry** to store the image.
 
-| Service / resource | Purpose |
-| --- | --- |
-| Cloud Run | Host the HTTP API |
-| Cloud Storage (application bucket) | Store private uploaded objects |
-| Firestore (Native mode, database `file-uploader`) | Store upload metadata |
-| IAM Credentials API | Sign V4 download URLs without a service-account key file |
-| Cloud Build | Build from source |
-| Cloud Storage (Cloud Run source-staging bucket) | Hold source archives for Cloud Build; distinct from the application bucket |
-| Artifact Registry (Docker repository `file-uploader`) | Store built container images |
+| Service / resource                                    | Purpose                                                                    |
+| ----------------------------------------------------- | -------------------------------------------------------------------------- |
+| Cloud Run                                             | Host the HTTP API                                                          |
+| Cloud Storage (application bucket)                    | Store private uploaded objects                                             |
+| Firestore (Native mode, database `file-uploader`)     | Store upload metadata                                                      |
+| IAM Credentials API                                   | Sign V4 download URLs without a service-account key file                   |
+| Cloud Build                                           | Build from source                                                          |
+| Cloud Storage (Cloud Run source-staging bucket)       | Hold source archives for Cloud Build; distinct from the application bucket |
+| Artifact Registry (Docker repository `file-uploader`) | Store built container images                                               |
 
 The **deployment operator** needs permissions to enable APIs, create these resources, manage their IAM policies, and deploy Cloud Run services (including permission to act as the runtime service account). The following are the **service identity** permissions used in the successful setup:
 
-| Identity | IAM role | Scope | Why |
-| --- | --- | --- | --- |
-| Dedicated Cloud Run runtime service account | `roles/datastore.user` | Project | Read/write Firestore metadata |
-| Same runtime account | `roles/storage.objectAdmin` | Application bucket | Upload and clean up objects |
-| Same runtime account, granted on **itself** | `roles/iam.serviceAccountTokenCreator` | Runtime service account | Call IAM signing APIs for V4 signed URLs |
-| Cloud Build identity | `roles/storage.objectViewer` | Cloud Run source-staging bucket | Read source archive during builds |
-| Same build identity | `roles/artifactregistry.writer` | Artifact Registry repository | Push built images |
+| Identity                                    | IAM role                               | Scope                           | Why                                      |
+| ------------------------------------------- | -------------------------------------- | ------------------------------- | ---------------------------------------- |
+| Dedicated Cloud Run runtime service account | `roles/datastore.user`                 | Project                         | Read/write Firestore metadata            |
+| Same runtime account                        | `roles/storage.objectAdmin`            | Application bucket              | Upload and clean up objects              |
+| Same runtime account, granted on **itself** | `roles/iam.serviceAccountTokenCreator` | Runtime service account         | Call IAM signing APIs for V4 signed URLs |
+| Cloud Build identity                        | `roles/storage.objectViewer`           | Cloud Run source-staging bucket | Read source archive during builds        |
+| Same build identity                         | `roles/artifactregistry.writer`        | Artifact Registry repository    | Push built images                        |
 
 **Build and runtime identities are different.** The recorded deployment used the project's Compute Engine default service account as its build identity; verify the actual build identity in any new project before granting roles. The application bucket stays private even though the demonstration API was deployed with `--allow-unauthenticated`.
 
@@ -157,7 +157,6 @@ gcloud run deploy "$SERVICE" \
 ```
 
 `--source .` builds the application remotely. `--service-account` selects the **runtime** identity, not the build identity. `--allow-unauthenticated` matches the public demo deployment; it exposes the upload API to anyone and is **not** a production security recommendation.
-
 
 ### Verify deployed service permissions
 
