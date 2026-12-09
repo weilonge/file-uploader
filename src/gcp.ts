@@ -5,13 +5,14 @@ import type { UploadRecord, UploadRepository, UploadStore } from './domain.js';
 export function createGcpAdapters(
   projectId: string,
   bucketName: string,
+  databaseId: string,
 ): {
   store: UploadStore;
   repository: UploadRepository;
 } {
   const storage = new Storage({ projectId });
   const bucket = storage.bucket(bucketName);
-  const firestore = new Firestore({ projectId });
+  const firestore = new Firestore({ projectId, databaseId });
   const collection = firestore.collection('uploads');
 
   return {
