@@ -106,6 +106,42 @@ describe('file upload API', () => {
     await app.close();
   });
 
+  it('returns a redirect even when analytics recording fails', async () => {
+    const uploads = new Map<string, UploadRecord>();
+    const store: UploadStore = {
+      async put() {},
+      async remove() {},
+      async sign() {
+        return 'https://example.invalid/download';
+      },
+    };
+    const repository: UploadRepository = {
+      async create(upload) {
+        uploads.set(upload.uploadId, upload);
+      },
+      async get(id) {
+        return uploads.get(id) ?? null;
+      },
+      async recordDownloadAttempt() {
+        throw new Error('analytics unavailable');
+      },
+    };
+    const app = buildApp(new UploadService(store, repository));
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...multipart([{ name: 'hello.txt', data: 'hello' }]),
+    });
+    const upload = response.json();
+    const redirect = await app.inject({
+      method: 'GET',
+      url: `/v1/uploads/${upload.uploadId}/files/${upload.files[0].fileId}/download`,
+    });
+    expect(redirect.statusCode).toBe(302);
+    expect(redirect.headers.location).toBe('https://example.invalid/download');
+    await app.close();
+  });
+
   it('rejects unknown files without counting attempts', async () => {
     const { app, downloadAttempts } = setup();
     const response = await app.inject({
