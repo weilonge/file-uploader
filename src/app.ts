@@ -14,6 +14,7 @@ export function buildApp(service: UploadService) {
   app.register(multipart, {
     limits: {
       fileSize: MAX_FILE_BYTES,
+      // Allow the 11th file through so our handler returns TOO_MANY_FILES.
       files: MAX_FILES + 1,
       fields: 100,
       parts: 200,
