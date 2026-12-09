@@ -17,16 +17,16 @@ The upload route now limits simultaneous in-flight uploads **per Node.js process
 
 ## Decisions required before implementation
 
-| Decision | Recommended default | Rationale |
-| --- | --- | --- |
-| Intended clients | Decide browser/mobile, server-to-server, or both | Determines token format, CORS, and trust boundary |
-| Authentication | Keep anonymous access for this demo; revisit before any sensitive or multi-user use | Explicit demo decision; upload IDs are not an authorization boundary |
-| Authorization | Bind upload ownership to a verified principal; check ownership on metadata and download routes | Prevent upload-ID possession from granting unlimited access |
-| Public access | Retain anonymous Cloud Run access for the demo, with gateway-level abuse protection and spending safeguards | Explicit demo decision; this remains inappropriate for sensitive data |
-| Rate limiting | Managed edge rate limits and quotas for anonymous traffic; IP-based policies have NAT/shared-IP trade-offs | Per-process concurrency caps are not distributed rate limiting |
-| Retention | Explicit product retention period and GCS lifecycle rules, paired with Firestore metadata expiry/deletion | Lifecycle alone can leave dangling Firestore references |
-| Orphan cleanup | Scheduled reconciliation of GCS objects against committed Firestore records with a safety grace period | Recover from crashes and failed rollback |
-| Monitoring | Cloud Run 5xx/latency, request count, GCS bytes, Firestore errors, cleanup failures, and billing alerts | Detect failures and abuse early |
+| Decision         | Recommended default                                                                                         | Rationale                                                             |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Intended clients | Decide browser/mobile, server-to-server, or both                                                            | Determines token format, CORS, and trust boundary                     |
+| Authentication   | Keep anonymous access for this demo; revisit before any sensitive or multi-user use                         | Explicit demo decision; upload IDs are not an authorization boundary  |
+| Authorization    | Bind upload ownership to a verified principal; check ownership on metadata and download routes              | Prevent upload-ID possession from granting unlimited access           |
+| Public access    | Retain anonymous Cloud Run access for the demo, with gateway-level abuse protection and spending safeguards | Explicit demo decision; this remains inappropriate for sensitive data |
+| Rate limiting    | Managed edge rate limits and quotas for anonymous traffic; IP-based policies have NAT/shared-IP trade-offs  | Per-process concurrency caps are not distributed rate limiting        |
+| Retention        | Explicit product retention period and GCS lifecycle rules, paired with Firestore metadata expiry/deletion   | Lifecycle alone can leave dangling Firestore references               |
+| Orphan cleanup   | Scheduled reconciliation of GCS objects against committed Firestore records with a safety grace period      | Recover from crashes and failed rollback                              |
+| Monitoring       | Cloud Run 5xx/latency, request count, GCS bytes, Firestore errors, cleanup failures, and billing alerts     | Detect failures and abuse early                                       |
 
 Do **not** enable authentication by changing the existing public Cloud Run service before clients are migrated. Treat the deployment and access policy as an explicit rollout decision.
 

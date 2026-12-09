@@ -282,11 +282,16 @@ describe('file upload API', () => {
     expect(uploads.size).toBe(0);
     await failingApp.close();
   });
+
   it('rejects uploads when the per-instance concurrency limit is reached', async () => {
     let release!: () => void;
     let started!: () => void;
-    const blocked = new Promise<void>((resolve) => { release = resolve; });
-    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const objects = new Map<string, Buffer>();
     const uploads = new Map<string, UploadRecord>();
     const store: UploadStore = {
@@ -295,17 +300,26 @@ describe('file upload API', () => {
         await blocked;
         objects.set(name, data);
       },
-      async remove(name) { objects.delete(name); },
-      async sign(name) { return `https://example.invalid/${name}`; },
+      async remove(name) {
+        objects.delete(name);
+      },
+      async sign(name) {
+        return `https://example.invalid/${name}`;
+      },
     };
     const repository: UploadRepository = {
-      async create(upload) { uploads.set(upload.uploadId, upload); },
-      async get(id) { return uploads.get(id) ?? null; },
+      async create(upload) {
+        uploads.set(upload.uploadId, upload);
+      },
+      async get(id) {
+        return uploads.get(id) ?? null;
+      },
       async recordDownloadAttempt() {},
     };
     const app = buildApp(new UploadService(store, repository), {
       maxConcurrentUploads: 1,
     });
+
     try {
       const first = app.inject({
         method: 'POST',
@@ -335,5 +349,4 @@ describe('file upload API', () => {
       await app.close();
     }
   });
-
 });
