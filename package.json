@@ -10,6 +10,7 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:integration": "tsx tests/integration.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "eslint . --fix && prettier --write .",

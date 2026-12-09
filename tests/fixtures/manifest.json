@@ -1,0 +1,66 @@
+[
+  {
+    "filename": "sample_image_1m.png",
+    "format": "PNG",
+    "width": 1280,
+    "height": 720,
+    "bytes": 1000000,
+    "sha256": "cd71c294aa659f059bdb0ef680696a8888cb66d4530fbdb566bfec1199ba86eb"
+  },
+  {
+    "filename": "sample_image_1m.jpg",
+    "format": "JPEG",
+    "width": 1280,
+    "height": 720,
+    "bytes": 1000000,
+    "sha256": "bd9fc815f3059d289f7edde513fed1948d4f596813ec1eb331ac1e4598cd8eb7"
+  },
+  {
+    "filename": "sample_image_1m.gif",
+    "format": "GIF",
+    "width": 1280,
+    "height": 720,
+    "bytes": 1000000,
+    "sha256": "11ac2acb5a7a97bdfa9dc522963c6fccdd4861cf3382a1e49b77c8b0728adb51"
+  },
+  {
+    "filename": "sample_image_1m.webp",
+    "format": "WEBP",
+    "width": 1280,
+    "height": 720,
+    "bytes": 1000000,
+    "sha256": "544cbf0914eb713f5ffc98d4e2e55eecdfa8007d49be0f68b4c11c212f17954f"
+  },
+  {
+    "filename": "sample_image_6m.png",
+    "format": "PNG",
+    "width": 3840,
+    "height": 2160,
+    "bytes": 6000000,
+    "sha256": "10cce0c85f5e8318d0bbfb048237e14093d035f929757ff11324b3fd44b8175d"
+  },
+  {
+    "filename": "sample_image_6m.jpg",
+    "format": "JPEG",
+    "width": 3840,
+    "height": 2160,
+    "bytes": 6000000,
+    "sha256": "7965545b76bb00dcb6e494c2af12f5aac1e5836deffa40c84e005c4e7663dbc6"
+  },
+  {
+    "filename": "sample_image_6m.gif",
+    "format": "GIF",
+    "width": 3840,
+    "height": 2160,
+    "bytes": 6000000,
+    "sha256": "2825c73fd3d264062cbfb896a6c36417f6b3eda41ecf675248052500155c4637"
+  },
+  {
+    "filename": "sample_image_6m.webp",
+    "format": "WEBP",
+    "width": 3840,
+    "height": 2160,
+    "bytes": 6000000,
+    "sha256": "fd37f94dc88ebf3ab914d1b05dc2f4ca9f015343ec3b8e259864f478523aae00"
+  }
+]
