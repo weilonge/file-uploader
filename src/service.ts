@@ -8,6 +8,10 @@ import {
   type UploadStore,
 } from './domain.js';
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SIGNED_URL_LIFETIME_MS = 15 * 60 * 1000;
+
 export class UploadService {
   constructor(
     private readonly store: UploadStore,
@@ -69,12 +73,8 @@ export class UploadService {
     };
   }
 
-  async get(uploadId: string) {
-    if (
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        uploadId,
-      )
-    ) {
+  private async findUpload(uploadId: string) {
+    if (!UUID_PATTERN.test(uploadId)) {
       throw new ApiError(404, 'UPLOAD_NOT_FOUND', 'Upload not found.');
     }
 
@@ -84,15 +84,41 @@ export class UploadService {
       throw new ApiError(404, 'UPLOAD_NOT_FOUND', 'Upload not found.');
     }
 
-    const expiresAt = Date.now() + 15 * 60 * 1000;
+    return upload;
+  }
+
+  async get(uploadId: string) {
+    const upload = await this.findUpload(uploadId);
+    const expiresAt = Date.now() + SIGNED_URL_LIFETIME_MS;
     const files = await Promise.all(
       upload.files.map(async ({ objectName, ...file }) => ({
         ...file,
         downloadUrl: await this.store.sign(objectName, expiresAt),
         downloadUrlExpiresAt: new Date(expiresAt).toISOString(),
+        stableDownloadUrl: `/v1/uploads/${uploadId}/files/${file.fileId}/download`,
       })),
     );
 
     return { uploadId: upload.uploadId, createdAt: upload.createdAt, files };
+  }
+
+  async download(uploadId: string, fileId: string) {
+    const upload = await this.findUpload(uploadId);
+    const file = UUID_PATTERN.test(fileId)
+      ? upload.files.find((item) => item.fileId === fileId)
+      : undefined;
+
+    if (!file) {
+      throw new ApiError(404, 'FILE_NOT_FOUND', 'File not found.');
+    }
+
+    const signedUrl = await this.store.sign(
+      file.objectName,
+      Date.now() + SIGNED_URL_LIFETIME_MS,
+    );
+    // Counts attempts to redirect, not confirmed transfers or downloaded bytes.
+    await this.repository.recordDownloadAttempt(uploadId, fileId, file.size);
+
+    return signedUrl;
   }
 }

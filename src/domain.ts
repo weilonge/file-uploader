@@ -23,6 +23,11 @@ export interface UploadStore {
 export interface UploadRepository {
   create(upload: UploadRecord): Promise<void>;
   get(uploadId: string): Promise<UploadRecord | null>;
+  recordDownloadAttempt(
+    uploadId: string,
+    fileId: string,
+    sizeBytes: number,
+  ): Promise<void>;
 }
 export class ApiError extends Error {
   constructor(

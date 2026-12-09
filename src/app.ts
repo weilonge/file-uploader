@@ -98,6 +98,16 @@ export function buildApp(service: UploadService) {
     },
   );
 
+  app.get<{ Params: { uploadId: string; fileId: string } }>(
+    '/v1/uploads/:uploadId/files/:fileId/download',
+    async (request, reply) => {
+      const { uploadId, fileId } = request.params;
+      const url = await service.download(uploadId, fileId);
+
+      return reply.header('Cache-Control', 'no-store').redirect(url, 302);
+    },
+  );
+
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
       if (error.statusCode === 413) {

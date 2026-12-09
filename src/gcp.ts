@@ -1,4 +1,4 @@
-import { Firestore } from '@google-cloud/firestore';
+import { FieldValue, Firestore } from '@google-cloud/firestore';
 import { Storage } from '@google-cloud/storage';
 import type { UploadRecord, UploadRepository, UploadStore } from './domain.js';
 
@@ -45,6 +45,21 @@ export function createGcpAdapters(
         const snapshot = await collection.doc(uploadId).get();
 
         return snapshot.exists ? (snapshot.data() as UploadRecord) : null;
+      },
+      async recordDownloadAttempt(uploadId, fileId, sizeBytes) {
+        const doc = collection
+          .doc(uploadId)
+          .collection('downloadAttempts')
+          .doc(fileId);
+        await doc.set(
+          {
+            fileId,
+            sizeBytes,
+            attempts: FieldValue.increment(1),
+            lastAttemptAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
       },
     },
   };
