@@ -5,13 +5,14 @@ import { UploadService } from './service.js';
 const projectId =
   process.env.GCP_PROJECT_ID ?? process.env.GOOGLE_CLOUD_PROJECT;
 const bucket = process.env.GCS_BUCKET;
+const databaseId = process.env.FIRESTORE_DATABASE_ID;
 
-if (!projectId || !bucket) {
-  console.error('Missing GCP_PROJECT_ID or GCS_BUCKET configuration.');
+if (!projectId || !bucket || !databaseId) {
+  console.error('Missing GCP_PROJECT_ID, GCS_BUCKET, or FIRESTORE_DATABASE_ID configuration.');
   process.exit(1);
 }
 
-const { store, repository } = createGcpAdapters(projectId, bucket);
+const { store, repository } = createGcpAdapters(projectId, bucket, databaseId);
 const app = buildApp(new UploadService(store, repository));
 const port = Number(process.env.PORT ?? 8080);
 
