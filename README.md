@@ -132,4 +132,6 @@ The deployed service uses a dedicated **keyless Cloud Run runtime service accoun
 
 ## Trade-offs and production follow-ups
 
+See [Production hardening plan](docs/PRODUCTION_HARDENING.md) for the security, abuse prevention, retention, monitoring, and rollout decisions required before using this demo API in production. The plan is a design baseline; it does **not** mean these controls are implemented.
+
 The service prioritizes a small, understandable implementation and safe error responses over production-scale throughput. Files are buffered in memory before writes, and the 25 MiB counter measures accepted file data rather than full multipart wire bytes. Public uploads lack authentication and application-level rate limiting, so abuse and cost exposure remain. Before production: add authentication/authorization and abuse controls, tune concurrency and memory use, introduce retention/orphan reconciliation and monitoring, test cloud failure paths, and consider malware scanning. Download-attempt analytics are best-effort. Authentication, malware scanning, deletion/retention and resumable uploads are outside the assignment's required scope.
