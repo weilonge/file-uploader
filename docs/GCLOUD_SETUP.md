@@ -158,6 +158,17 @@ gcloud run deploy "$SERVICE" \
 
 `--source .` builds the application remotely. `--service-account` selects the **runtime** identity, not the build identity. `--allow-unauthenticated` matches the public demo deployment; it exposes the upload API to anyone and is **not** a production security recommendation.
 
+
+### Verify deployed service permissions
+
+Run the [read-only IAM verification script](../scripts/verify-gcp-permissions.sh) after deployment:
+
+```bash
+PROJECT_ID="YOUR_PROJECT_ID" bash scripts/verify-gcp-permissions.sh
+```
+
+It inspects Cloud Run, project and bucket IAM, the runtime service account, Cloud Build, Artifact Registry, and bucket access protections. It **does not change permissions** or automatically certify least privilege. Review the output before sharing it because project identities and service URLs may be included.
+
 ### Repeat deployment and rollback
 
 For subsequent application changes, keep the existing Firestore database, bucket, service account and repository. From the repository root, rerun the **Deploy from source** command above; there is no need to repeat resource creation or IAM grants unless requirements change.
