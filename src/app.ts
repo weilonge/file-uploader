@@ -9,7 +9,15 @@ const MAX_FILE_BYTES = 5 * MB;
 const MAX_TOTAL_BYTES = 25 * MB;
 const MAX_FILES = 10;
 
-export function buildApp(service: UploadService) {
+export function buildApp(
+  service: UploadService,
+  options: { maxConcurrentUploads?: number } = {},
+) {
+  const maxConcurrentUploads = options.maxConcurrentUploads ?? 4;
+  if (!Number.isSafeInteger(maxConcurrentUploads) || maxConcurrentUploads < 1) {
+    throw new Error('maxConcurrentUploads must be a positive integer');
+  }
+  let activeUploads = 0;
   const app = Fastify({ logger: true });
   app.register(multipart, {
     limits: {
@@ -28,6 +36,16 @@ export function buildApp(service: UploadService) {
 
   app.get('/health', async () => ({ status: 'ok' }));
   app.post('/v1/uploads', async (request, reply) => {
+    if (activeUploads >= maxConcurrentUploads) {
+      return reply.header('Retry-After', '1').code(429).send({
+        error: {
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many concurrent uploads. Try again shortly.',
+        },
+      });
+    }
+    activeUploads++;
+    try {
     if (!request.isMultipart()) {
       throw new ApiError(
         400,
@@ -90,6 +108,9 @@ export function buildApp(service: UploadService) {
     }
 
     return reply.code(201).send(await service.create(files, request.log));
+    } finally {
+      activeUploads--;
+    }
   });
 
   app.get<{ Params: { uploadId: string } }>(
