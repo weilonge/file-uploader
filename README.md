@@ -27,7 +27,7 @@ gcloud auth application-default login
 npm run dev
 ```
 
-The API listens on `http://localhost:8080` by default. `FIRESTORE_DATABASE_ID` is required; the service does not silently use the default database. This local server uses **real GCP services**, not emulators; requests may incur charges. Firestore/GCS emulators are not configured for this project. Automated tests use in-memory adapters, while end-to-end testing can target a deployed service.
+The API listens on `http://localhost:8080` by default. `FIRESTORE_DATABASE_ID` is required; the service does not silently use the default database. With the variables above, the local server uses **real GCP services** and requests may incur charges. For the separate emulator workflow, see below. Automated tests use in-memory adapters; end-to-end testing can also target a deployed service.
 
 ## API examples
 
@@ -93,6 +93,30 @@ gs://YOUR_PRIVATE_BUCKET/
 UUID-based object names avoid using untrusted filenames as paths. File bytes live in GCS, not Firestore; original filenames and validated MIME types live in metadata. Objects are not public. The API returns 15-minute V4 signed URLs for download.
 
 **Completion and cleanup:** the service validates all files before cloud writes, uploads the objects, then creates the Firestore document. Only committed documents are retrievable via the API. On write/commit failure it attempts to delete all objects it tried to write. GCS and Firestore are not a single transaction: crashes or ambiguous remote failures can leave orphaned objects, so production would need reconciliation and retention policies.
+
+## Local development with emulators (experimental)
+
+The API can use a **Firestore emulator** for upload metadata and [fsouza/fake-gcs-server](https://github.com/fsouza/fake-gcs-server) for file objects. This is an optional development path; **end-to-end emulator testing is not yet verified**. The automated `npm run verify` suite remains independent of both emulators.
+
+In this setup the Fastify API runs on a developer machine, while the emulators can run on the same machine or another trusted host on the LAN. The repository includes `docker-compose.emulators.yml` for GCS only, `firebase.json` for Firestore emulator settings, and `scripts/dev-emulators.sh` with localhost defaults. If the emulators run on another host, override the endpoint variables rather than using the localhost script.
+
+1. Start a GCS emulator with a bucket named `file-uploader-local`. For the repository's local Docker setup, create `emulators/gcs/file-uploader-local/` and run `docker compose -f docker-compose.emulators.yml up -d`. The fake GCS server uses port `4443`.
+2. Start the Firestore emulator using Firebase CLI and `firebase.json` (port `8085`); its runtime requires Java. For example, after installing Firebase CLI and a compatible Java runtime: `firebase emulators:start --only firestore --project demo-file-uploader`. When hosted remotely, configure Firestore to listen on a reachable interface and restrict access to the trusted LAN.
+3. On the machine running Fastify, set the following variables (replace `EMULATOR_HOST` with the hostname/IP of the machine hosting the emulators):
+
+```sh
+export GCP_PROJECT_ID="demo-file-uploader"
+export FIRESTORE_DATABASE_ID="file-uploader"
+export GCS_BUCKET="file-uploader-local"
+export FIRESTORE_EMULATOR_HOST="EMULATOR_HOST:8085"
+export GCS_EMULATOR_HOST="http://EMULATOR_HOST:4443"
+npm ci
+npm run dev
+```
+
+For emulators running on the same machine, use `127.0.0.1` as `EMULATOR_HOST`; alternatively, `bash scripts/dev-emulators.sh` supplies the localhost environment. Check `curl http://EMULATOR_HOST:4443/storage/v1/b` and the Firestore endpoint before uploading.
+
+`src/main.ts` selects the HTTP-based GCS emulator adapter when `GCS_EMULATOR_HOST` is set. The Firestore SDK selects its emulator when `FIRESTORE_EMULATOR_HOST` is set. The emulator adapter returns **unsigned, non-expiring local download URLs** rather than production V4 signed URLs; it is not intended to model IAM or expiry enforcement. Do not enable emulator variables in Cloud Run or expose emulator ports to the public internet.
 
 ## Deployment and IAM
 
