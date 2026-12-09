@@ -46,6 +46,23 @@ export SOURCE_BUCKET="run-sources-${PROJECT_ID}-${REGION}"
 gcloud config set project "$PROJECT_ID"
 ```
 
+### Preflight checks before creating resources
+
+These checks are **read-only**. Confirm the project and existing resources before running any `create` or IAM command above:
+
+```bash
+gcloud config get-value project
+gcloud billing projects describe "$PROJECT_ID"
+gcloud services list --enabled --project="$PROJECT_ID"
+gcloud firestore databases list --project="$PROJECT_ID"
+gcloud storage buckets describe "gs://$BUCKET" --project="$PROJECT_ID"
+gcloud iam service-accounts describe "$RUNTIME_SA" --project="$PROJECT_ID"
+gcloud artifacts repositories describe file-uploader --project="$PROJECT_ID" --location="$REGION"
+gcloud builds get-default-service-account --project="$PROJECT_ID"
+```
+
+Some `describe` commands will return `NOT_FOUND` before first creation; this is expected. **Skip creation when the intended resource already exists**, and inspect its configuration before reusing it. The build identity returned by `gcloud builds get-default-service-account` takes precedence over the example `BUILD_SA` variable; update `BUILD_SA` to the actual identity before applying build IAM. IAM grants are security-sensitive even when repeated.
+
 ### Enable required APIs
 
 ```bash
@@ -140,3 +157,26 @@ gcloud run deploy "$SERVICE" \
 ```
 
 `--source .` builds the application remotely. `--service-account` selects the **runtime** identity, not the build identity. `--allow-unauthenticated` matches the public demo deployment; it exposes the upload API to anyone and is **not** a production security recommendation.
+
+### Repeat deployment and rollback
+
+For subsequent application changes, keep the existing Firestore database, bucket, service account and repository. From the repository root, rerun the **Deploy from source** command above; there is no need to repeat resource creation or IAM grants unless requirements change.
+
+Inspect revisions before changing traffic:
+
+```bash
+gcloud run revisions list --service="$SERVICE" --region="$REGION" --project="$PROJECT_ID"
+gcloud run services describe "$SERVICE" --region="$REGION" --project="$PROJECT_ID"
+```
+
+To roll back, choose a **previously healthy revision** from the list and explicitly direct traffic to it:
+
+```bash
+export PREVIOUS_REVISION="YOUR_PREVIOUS_HEALTHY_REVISION"
+gcloud run services update-traffic "$SERVICE" \
+  --to-revisions="$PREVIOUS_REVISION=100" \
+  --region="$REGION" \
+  --project="$PROJECT_ID"
+```
+
+This changes serving traffic; it does **not** roll back Firestore records, uploaded objects or IAM changes. Verify compatibility with existing data before switching revisions. Do not delete cloud resources as a deployment rollback.
