@@ -14,9 +14,11 @@ export function buildApp(
   options: { maxConcurrentUploads?: number } = {},
 ) {
   const maxConcurrentUploads = options.maxConcurrentUploads ?? 4;
+
   if (!Number.isSafeInteger(maxConcurrentUploads) || maxConcurrentUploads < 1) {
     throw new Error('maxConcurrentUploads must be a positive integer');
   }
+
   let activeUploads = 0;
   const app = Fastify({ logger: true });
   app.register(multipart, {
@@ -37,14 +39,19 @@ export function buildApp(
   app.get('/health', async () => ({ status: 'ok' }));
   app.post('/v1/uploads', async (request, reply) => {
     if (activeUploads >= maxConcurrentUploads) {
-      return reply.header('Retry-After', '1').code(429).send({
-        error: {
-          code: 'TOO_MANY_REQUESTS',
-          message: 'Too many concurrent uploads. Try again shortly.',
-        },
-      });
+      return reply
+        .header('Retry-After', '1')
+        .code(429)
+        .send({
+          error: {
+            code: 'TOO_MANY_REQUESTS',
+            message: 'Too many concurrent uploads. Try again shortly.',
+          },
+        });
     }
+
     activeUploads++;
+
     try {
       if (!request.isMultipart()) {
         throw new ApiError(
@@ -97,7 +104,11 @@ export function buildApp(
         }
 
         if (part.file.truncated) {
-          throw new ApiError(413, 'FILE_TOO_LARGE', 'Maximum file size is 5 MB.');
+          throw new ApiError(
+            413,
+            'FILE_TOO_LARGE',
+            'Maximum file size is 5 MB.',
+          );
         }
 
         files.push(await validateFile(part.filename, Buffer.concat(chunks)));
