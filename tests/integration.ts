@@ -12,6 +12,17 @@ if (args.length !== 1 || !/^https?:\/\/[^/]+/.test(args[0]!)) {
 }
 
 const base = args[0]!.replace(/\/$/, '');
+const isEmulator = process.env.INTEGRATION_TARGET === 'emulator';
+
+if (
+  isEmulator &&
+  new URL(base).hostname !== 'localhost' &&
+  new URL(base).hostname !== '127.0.0.1'
+) {
+  console.error('Emulator mode requires a localhost API target.');
+  process.exit(2);
+}
+
 const dir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const MiB = 1024 * 1024;
 type FileInput = {
@@ -134,8 +145,16 @@ async function request(path: string, init?: RequestInit) {
   return { res, json };
 }
 
-async function upload(files: FileInput[], fields: Record<string, string> = {}) {
-  return request('/v1/uploads', { method: 'POST', body: form(files, fields) });
+async function upload(
+  files: FileInput[],
+  fields: Record<string, string> = {},
+  declaredCount: string | null = String(files.length),
+) {
+  return request('/v1/uploads', {
+    method: 'POST',
+    headers: declaredCount === null ? {} : { 'X-File-Count': declaredCount },
+    body: form(files, fields),
+  });
 }
 
 async function success(
@@ -159,8 +178,13 @@ async function success(
   return result;
 }
 
-async function failure(files: FileInput[], status: number, code: string) {
-  const { res, json } = await upload(files);
+async function failure(
+  files: FileInput[],
+  status: number,
+  code: string,
+  declaredCount: string | null = String(files.length),
+) {
+  const { res, json } = await upload(files, {}, declaredCount);
   assert.equal(res.status, status, JSON.stringify(json));
   assert.equal(json?.error?.code, code, JSON.stringify(json));
   assert.equal(typeof json?.error?.message, 'string');
@@ -182,7 +206,7 @@ async function verifyDownload(record: Upload, files: FileInput[]) {
       Date.parse(item.downloadUrlExpiresAt) <= Date.now() + 16 * 60_000,
     );
     const url = new URL(item.downloadUrl);
-    assert.equal(url.protocol, 'https:');
+    assert.equal(url.protocol, isEmulator ? 'http:' : 'https:');
     const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
     assert.equal(response.status, 200, `signed download: ${response.status}`);
     assert.deepEqual(
@@ -235,13 +259,14 @@ test('one file minimum', async () => {
   await success([text('one.txt')]);
 });
 
-test('ignored non-files-only fields => 400 NO_FILES', async () => {
+test('ignored non-files-only fields => 400 FILE_COUNT_MISMATCH', async () => {
   const { res, json } = await request('/v1/uploads', {
     method: 'POST',
+    headers: { 'X-File-Count': '1' },
     body: form([], { note: 'ignored' }),
   });
   assert.equal(res.status, 400);
-  assert.equal(json.error.code, 'NO_FILES');
+  assert.equal(json.error.code, 'FILE_COUNT_MISMATCH');
 });
 
 test('ten files maximum', async () => {
@@ -261,7 +286,35 @@ test('exactly 25 MiB total accepted (5 × 5 MiB)', async () => {
 test('non-file form fields ignored', async () => {
   await success([text('ok.txt')], { description: 'ignored' });
 });
-test('no files => 400 NO_FILES', async () => failure([], 400, 'NO_FILES'));
+
+test('no files => 400 FILE_COUNT_MISMATCH', async () =>
+  failure([], 400, 'FILE_COUNT_MISMATCH', '1'));
+
+test('missing X-File-Count => 400 MISSING_FILE_COUNT', async () =>
+  failure([text('ok.txt')], 400, 'MISSING_FILE_COUNT', null));
+
+for (const value of ['0', '-1', 'abc', '1.5', '9007199254740992', '']) {
+  test(`invalid X-File-Count ${JSON.stringify(value)} => 400 INVALID_FILE_COUNT`, async () =>
+    failure([text('ok.txt')], 400, 'INVALID_FILE_COUNT', value));
+}
+
+test('declared 11 files => 400 TOO_MANY_FILES before parsing', async () =>
+  failure([text('ok.txt')], 400, 'TOO_MANY_FILES', '11'));
+
+test('declared 2, actual 1 => 400 FILE_COUNT_MISMATCH', async () =>
+  failure([text('ok.txt')], 400, 'FILE_COUNT_MISMATCH', '2'));
+
+test('declared 1, actual 2 => 400 FILE_COUNT_MISMATCH', async () =>
+  failure([text('one.txt'), text('two.txt')], 400, 'FILE_COUNT_MISMATCH', '1'));
+
+test('declared 10, actual 11 => 400 TOO_MANY_FILES from parser', async () =>
+  failure(
+    Array.from({ length: 11 }, (_, i) => text(`${i}.txt`)),
+    400,
+    'TOO_MANY_FILES',
+    '10',
+  ));
+
 test('eleven files => 400 TOO_MANY_FILES', async () =>
   failure(
     Array.from({ length: 11 }, (_, i) => text(`${i}.txt`)),
@@ -344,7 +397,7 @@ test('invalid content after valid file rejects entire upload', async () =>
 test('non-multipart => 400 INVALID_MULTIPART', async () => {
   const { res, json } = await request('/v1/uploads', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-File-Count': '1' },
     body: '{}',
   });
   assert.equal(res.status, 400);

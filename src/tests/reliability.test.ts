@@ -80,7 +80,10 @@ function multipart(names: string[]) {
       .join('') + `--${boundary}--\r\n`;
 
   return {
-    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    headers: {
+      'content-type': `multipart/form-data; boundary=${boundary}`,
+      'x-file-count': String(names.length),
+    },
     payload: Buffer.from(payload),
   };
 }
