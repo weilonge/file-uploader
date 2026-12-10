@@ -14,8 +14,7 @@ export function buildApp(service: UploadService) {
   app.register(multipart, {
     limits: {
       fileSize: MAX_FILE_BYTES,
-      // Allow the 11th file through so our handler returns TOO_MANY_FILES.
-      files: MAX_FILES + 1,
+      files: MAX_FILES,
       fields: 100,
       parts: 200,
     },
@@ -27,70 +26,120 @@ export function buildApp(service: UploadService) {
   });
 
   app.get('/health', async () => ({ status: 'ok' }));
-  app.post('/v1/uploads', async (request, reply) => {
-    if (!request.isMultipart()) {
-      throw new ApiError(
-        400,
-        'INVALID_MULTIPART',
-        'Expected multipart/form-data.',
-      );
-    }
+  app.post(
+    '/v1/uploads',
+    {
+      onRequest: async (request) => {
+        const rawCount = request.headers['x-file-count'];
 
-    const files = [];
-    let totalBytes = 0;
-    let count = 0;
-
-    for await (const part of request.parts()) {
-      if (part.type !== 'file') {
-        continue;
-      }
-
-      // Always consume file streams, including ignored file fields.
-      if (part.fieldname !== 'files') {
-        part.file.resume();
-        continue;
-      }
-
-      count++;
-
-      if (count > MAX_FILES) {
-        throw new ApiError(
-          400,
-          'TOO_MANY_FILES',
-          'Maximum 10 files per upload.',
-        );
-      }
-
-      const chunks: Buffer[] = [];
-
-      for await (const chunk of part.file) {
-        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        totalBytes += bytes.length;
-
-        if (totalBytes > MAX_TOTAL_BYTES) {
+        if (rawCount === undefined) {
           throw new ApiError(
-            413,
-            'REQUEST_TOO_LARGE',
-            'Maximum total file size is 25 MB.',
+            400,
+            'MISSING_FILE_COUNT',
+            'X-File-Count header is required.',
           );
         }
 
-        chunks.push(bytes);
+        if (
+          typeof rawCount !== 'string' ||
+          !/^[1-9]\d*$/.test(rawCount) ||
+          !Number.isSafeInteger(Number(rawCount))
+        ) {
+          throw new ApiError(
+            400,
+            'INVALID_FILE_COUNT',
+            'X-File-Count must be a positive safe integer.',
+          );
+        }
+
+        if (Number(rawCount) > MAX_FILES) {
+          throw new ApiError(
+            400,
+            'TOO_MANY_FILES',
+            'Maximum 10 files per upload.',
+          );
+        }
+      },
+    },
+    async (request, reply) => {
+      if (!request.isMultipart()) {
+        throw new ApiError(
+          400,
+          'INVALID_MULTIPART',
+          'Expected multipart/form-data.',
+        );
       }
 
-      if (part.file.truncated) {
-        throw new ApiError(413, 'FILE_TOO_LARGE', 'Maximum file size is 5 MB.');
+      const files = [];
+      let totalBytes = 0;
+      let count = 0;
+
+      for await (const part of request.parts()) {
+        if (part.type !== 'file') {
+          continue;
+        }
+
+        // Always consume file streams, including ignored file fields.
+        if (part.fieldname !== 'files') {
+          part.file.resume();
+          continue;
+        }
+
+        count++;
+
+        if (count > MAX_FILES) {
+          throw new ApiError(
+            400,
+            'TOO_MANY_FILES',
+            'Maximum 10 files per upload.',
+          );
+        }
+
+        const chunks: Buffer[] = [];
+
+        for await (const chunk of part.file) {
+          const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += bytes.length;
+
+          if (totalBytes > MAX_TOTAL_BYTES) {
+            throw new ApiError(
+              413,
+              'REQUEST_TOO_LARGE',
+              'Maximum total file size is 25 MB.',
+            );
+          }
+
+          chunks.push(bytes);
+        }
+
+        if (part.file.truncated) {
+          throw new ApiError(
+            413,
+            'FILE_TOO_LARGE',
+            'Maximum file size is 5 MB.',
+          );
+        }
+
+        files.push(await validateFile(part.filename, Buffer.concat(chunks)));
       }
 
-      files.push(await validateFile(part.filename, Buffer.concat(chunks)));
-    }
+      const rawCount = request.headers['x-file-count'];
 
-    if (files.length === 0) {
-      throw new ApiError(400, 'NO_FILES', 'At least one file is required.');
-    }
+      if (rawCount !== undefined && count !== Number(rawCount)) {
+        throw new ApiError(
+          400,
+          'FILE_COUNT_MISMATCH',
+          'Actual file count does not match X-File-Count.',
+        );
+      }
 
-    return reply.code(201).send(await service.create(files, request.log));
-  });
+      if (files.length === 0) {
+        throw new ApiError(400, 'NO_FILES', 'At least one file is required.');
+      }
+
+      return reply.code(201).send(await service.create(files, request.log));
+    },
+  );
 
   app.get<{ Params: { uploadId: string } }>(
     '/v1/uploads/:uploadId',

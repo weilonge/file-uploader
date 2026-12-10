@@ -43,7 +43,10 @@ function multipart(files: { name: string; data: string; field?: string }[]) {
   );
 
   return {
-    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    headers: {
+      'content-type': `multipart/form-data; boundary=${boundary}`,
+      'x-file-count': String(files.length || 1),
+    },
     payload: Buffer.from(parts.join('') + `--${boundary}--\r\n`),
   };
 }
@@ -193,7 +196,7 @@ describe('file upload API', () => {
       ...multipart([]),
     });
     expect(response.statusCode).toBe(400);
-    expect(response.json().error.code).toBe('NO_FILES');
+    expect(response.json().error.code).toBe('FILE_COUNT_MISMATCH');
     expect(uploads.size).toBe(0);
     await app.close();
   });
@@ -215,6 +218,96 @@ describe('file upload API', () => {
     expect(uploads.size).toBe(0);
     await app.close();
   });
+
+  it('accepts a matching X-File-Count header', async () => {
+    const { app, objects } = setup();
+    const form = multipart([
+      { name: 'a.txt', data: 'first' },
+      { name: 'b.txt', data: 'second' },
+    ]);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...form,
+      headers: { ...form.headers, 'x-file-count': '2' },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(objects.size).toBe(2);
+    await app.close();
+  });
+
+  it.each(['0', '-1', 'abc', '1.5', '9007199254740992', ''])(
+    'rejects invalid X-File-Count %j',
+    async (value) => {
+      const { app, objects } = setup();
+      const form = multipart([{ name: 'a.txt', data: 'hello' }]);
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/uploads',
+        ...form,
+        headers: { ...form.headers, 'x-file-count': value },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error.code).toBe('INVALID_FILE_COUNT');
+      expect(objects.size).toBe(0);
+      await app.close();
+    },
+  );
+
+  it('rejects an excessive declared count before parsing the body', async () => {
+    const { app, objects } = setup();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      headers: {
+        'content-type': 'multipart/form-data; boundary=bad',
+        'x-file-count': '12',
+      },
+      payload: Buffer.from('not a valid multipart body'),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('TOO_MANY_FILES');
+    expect(objects.size).toBe(0);
+    await app.close();
+  });
+
+  it('rejects a mismatch between declared and actual file counts', async () => {
+    const { app, objects } = setup();
+    const form = multipart([{ name: 'a.txt', data: 'hello' }]);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      ...form,
+      headers: { ...form.headers, 'x-file-count': '2' },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('FILE_COUNT_MISMATCH');
+    expect(objects.size).toBe(0);
+    await app.close();
+  });
+
+  it.each([11, 12])(
+    'rejects %i actual files despite a declared count of 10',
+    async (fileCount) => {
+      const { app, objects } = setup();
+      const form = multipart(
+        Array.from({ length: fileCount }, (_, i) => ({
+          name: `file-${i}.txt`,
+          data: 'hello',
+        })),
+      );
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/uploads',
+        ...form,
+        headers: { ...form.headers, 'x-file-count': '10' },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error.code).toBe('TOO_MANY_FILES');
+      expect(objects.size).toBe(0);
+      await app.close();
+    },
+  );
 
   it('rejects a file larger than 5 MB', async () => {
     const { app, uploads } = setup();
